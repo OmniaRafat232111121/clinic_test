@@ -16,8 +16,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "نظام حجز العيادات",
-  description: "حجز مواعيد لعيادات الجلدية والأسنان والعلاج الطبيعي",
+  title: "ميعاد",
+  description: "حجز مواعيد للعيادات الصغيرة: لينك للمريض، جدول اليوم، وتذكير واتساب",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

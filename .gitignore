@@ -3,4 +3,7 @@ server/node_modules/
 web/node_modules/
 web/.next/
 server/data/bookings.json
+server/data/*.sqlite
+server/data/*.sqlite-wal
+server/data/*.sqlite-shm
 index.html

@@ -3,6 +3,17 @@ export type Locale = "ar" | "en";
 export type Copy = {
   metaTitle: string;
   brand: string;
+  landingKicker: string;
+  landingTitle: string;
+  landingLead: string;
+  landingTry: string;
+  landingStep1Title: string;
+  landingStep1Body: string;
+  landingStep2Title: string;
+  landingStep2Body: string;
+  landingStep3Title: string;
+  landingStep3Body: string;
+  landingNote: string;
   sameSystem: string;
   pickSpecialty: string;
   clinicSchedule: string;
@@ -23,6 +34,23 @@ export type Copy = {
   taken: string;
   selected: string;
   free: string;
+  blocked: string;
+  doctor: string;
+  waitlist: string;
+  joinWait: string;
+  payDue: string;
+  payDeposit: string;
+  payPaid: string;
+  sessionsOf: (used: number, total: number) => string;
+  note: string;
+  saveNote: string;
+  hours: string;
+  printDay: string;
+  followUp: string;
+  reportArrived: string;
+  reportMissed: string;
+  reportDue: string;
+  saveClinic: string;
   off: string;
   patientDetails: string;
   name: string;
@@ -46,6 +74,25 @@ export type Copy = {
   booking: string;
   schedule: string;
   specialtiesNav: string;
+  patientLink: string;
+  linkCopied: string;
+  deskCode: (code: string) => string;
+  deskTitle: string;
+  deskHint: string;
+  deskAction: string;
+  reminders: string;
+  reminderDue: string;
+  reminderLater: string;
+  dayBefore: string;
+  twoHours: string;
+  sendWhatsApp: string;
+  sentWhatsApp: string;
+  openWhatsApp: string;
+  arrived: string;
+  missed: string;
+  cancelVisit: string;
+  blockSlot: (time: string) => string;
+  unblockSlot: (time: string) => string;
   continueTime: string;
   back: string;
   continue: string;
@@ -64,8 +111,19 @@ export type Copy = {
 
 export const copy: Record<Locale, Copy> = {
   ar: {
-    metaTitle: "نظام حجز العيادات",
-    brand: "نظام العيادات",
+    metaTitle: "ميعاد",
+    brand: "ميعاد",
+    landingKicker: "للعيادات الصغيرة",
+    landingTitle: "المريض يحجز. الدكتور يشوف يومه.",
+    landingLead: "كل عيادة ليها لينك. المريض يختار الخدمة والساعة، والدكتور يفتح جدول اليوم ويبعت تذكير واتساب بضغطة.",
+    landingTry: "جرّبي النظام",
+    landingStep1Title: "لينك المريض",
+    landingStep1Body: "المريض يشوف عيادته بس: الخدمة، الساعة، ومكان النزول لو العيادة ميدانية.",
+    landingStep2Title: "جدول اليوم",
+    landingStep2Body: "ساعة ورا ساعة. حضور، غياب، عربون، وملاحظة على المريض.",
+    landingStep3Title: "واتساب",
+    landingStep3Body: "تذكير قبل الميعاد، ورسالة متابعة بعد الزيارة. الرسالة تتفتح والدكتور يبعتها.",
+    landingNote: "الأسعار والأسماء في التجربة أمثلة. كل عيادة تحط أسعارها.",
     sameSystem: "نفس الحجز والجدول لكل التخصصات",
     pickSpecialty: "اختار التخصص",
     clinicSchedule: "جدول العيادة",
@@ -86,6 +144,23 @@ export const copy: Record<Locale, Copy> = {
     taken: "محجوز",
     selected: "مختار",
     free: "فاضي",
+    blocked: "مقفول",
+    doctor: "الدكتور",
+    waitlist: "قائمة الانتظار",
+    joinWait: "احجزني لو الساعة فضيت",
+    payDue: "لسه",
+    payDeposit: "عربون",
+    payPaid: "مدفوع",
+    sessionsOf: (used, total) => `جلسة ${used} من ${total}`,
+    note: "ملاحظة",
+    saveNote: "احفظ الملاحظة",
+    hours: "مواعيد الشغل",
+    printDay: "اطبع جدول اليوم",
+    followUp: "رسالة متابعة",
+    reportArrived: "حضروا",
+    reportMissed: "ما حضرش",
+    reportDue: "فلوس لسه",
+    saveClinic: "احفظ إعدادات العيادة",
     off: "إجازة",
     patientDetails: "بيانات المريض",
     name: "الاسم",
@@ -109,6 +184,25 @@ export const copy: Record<Locale, Copy> = {
     booking: "الحجز",
     schedule: "الجدول",
     specialtiesNav: "التخصصات",
+    patientLink: "نسخ رابط المريض",
+    linkCopied: "الرابط اتنسخ",
+    deskCode: (code) => `كود العيادة ${code}`,
+    deskTitle: "دخول العيادة",
+    deskHint: "الكود ده للدكتور بس. الجدول وأرقام المرضى ما يتفتحوش من غيره.",
+    deskAction: "ادخل الجدول",
+    reminders: "تذكيرات واتساب",
+    reminderDue: "ابعت دلوقتي",
+    reminderLater: "لسه بدري",
+    dayBefore: "قبلها بيوم",
+    twoHours: "قبلها بساعتين",
+    sendWhatsApp: "إرسال على واتساب",
+    sentWhatsApp: "اتبعت",
+    openWhatsApp: "افتح واتساب",
+    arrived: "حضر",
+    missed: "ما حضرش",
+    cancelVisit: "إلغاء",
+    blockSlot: (time) => `قفل ${time}`,
+    unblockSlot: (time) => `افتح ${time}`,
     continueTime: "متابعة لاختيار الميعاد",
     back: "رجوع",
     continue: "متابعة",
@@ -133,12 +227,26 @@ export const copy: Record<Locale, Copy> = {
       bad_phone: "اكتب موبايل مصري يبدأ بـ 010 أو 011 أو 012 أو 015، زي 011xxxxxxxx أو +201xxxxxxxx.",
       taken: "الميعاد ده اتحجز. اختار ساعة تانية.",
       missing_specialty: "التخصص مش موجود.",
+      missing_booking: "الحجز مش موجود.",
+      bad_code: "كود العيادة غلط.",
+      bad_status: "الحالة دي مش متاحة.",
       request_failed: "السيرفر رفض الطلب.",
     },
   },
   en: {
-    metaTitle: "Clinic booking",
-    brand: "Clinic system",
+    metaTitle: "ميعاد",
+    brand: "ميعاد",
+    landingKicker: "For small clinics",
+    landingTitle: "The patient books. The clinic sees the day.",
+    landingLead: "Each clinic has its own link. The patient picks a service and a time. The clinic opens the day and sends a WhatsApp reminder in one tap.",
+    landingTry: "Try the system",
+    landingStep1Title: "Patient link",
+    landingStep1Body: "The patient only sees their clinic: the service, the time, and the stop if the clinic is in the field.",
+    landingStep2Title: "Today’s schedule",
+    landingStep2Body: "One row per hour. Arrived, no-show, deposit, and a note on the patient.",
+    landingStep3Title: "WhatsApp",
+    landingStep3Body: "A reminder before the visit, and a follow-up after it. The message opens, and the clinic sends it.",
+    landingNote: "Prices and names in the demo are samples. Each clinic sets its own prices.",
     sameSystem: "The same booking and schedule for every specialty",
     pickSpecialty: "Choose a specialty",
     clinicSchedule: "Clinic schedule",
@@ -159,6 +267,23 @@ export const copy: Record<Locale, Copy> = {
     taken: "Booked",
     selected: "Selected",
     free: "Open",
+    blocked: "Blocked",
+    doctor: "Doctor",
+    waitlist: "Waitlist",
+    joinWait: "Join the waitlist",
+    payDue: "Unpaid",
+    payDeposit: "Deposit",
+    payPaid: "Paid",
+    sessionsOf: (used, total) => `Session ${used} of ${total}`,
+    note: "Note",
+    saveNote: "Save note",
+    hours: "Working hours",
+    printDay: "Print today's schedule",
+    followUp: "Follow-up message",
+    reportArrived: "Arrived",
+    reportMissed: "No-show",
+    reportDue: "Unpaid",
+    saveClinic: "Save clinic settings",
     off: "Closed",
     patientDetails: "Patient details",
     name: "Name",
@@ -182,6 +307,25 @@ export const copy: Record<Locale, Copy> = {
     booking: "Booking",
     schedule: "Schedule",
     specialtiesNav: "Specialties",
+    patientLink: "Copy patient link",
+    linkCopied: "Link copied",
+    deskCode: (code) => `Clinic code ${code}`,
+    deskTitle: "Clinic desk",
+    deskHint: "Only the clinic has this code. The schedule and patient numbers stay behind it.",
+    deskAction: "Open the schedule",
+    reminders: "WhatsApp reminders",
+    reminderDue: "Send now",
+    reminderLater: "Not yet",
+    dayBefore: "One day before",
+    twoHours: "Two hours before",
+    sendWhatsApp: "Send on WhatsApp",
+    sentWhatsApp: "Sent",
+    openWhatsApp: "Open WhatsApp",
+    arrived: "Arrived",
+    missed: "No-show",
+    cancelVisit: "Cancel",
+    blockSlot: (time) => `Block ${time}`,
+    unblockSlot: (time) => `Open ${time}`,
     continueTime: "Continue to pick a time",
     back: "Back",
     continue: "Continue",
@@ -206,12 +350,15 @@ export const copy: Record<Locale, Copy> = {
       bad_phone: "Use an Egyptian mobile starting with 010, 011, 012, or 015, like 011xxxxxxxx or +201xxxxxxxx.",
       taken: "That time was just booked. Choose another one.",
       missing_specialty: "That specialty does not exist.",
+      missing_booking: "That booking does not exist.",
+      bad_code: "That clinic code is wrong.",
+      bad_status: "That status is not available.",
       request_failed: "The server rejected the request.",
     },
   },
 };
 
-export const statusLabel: Record<Locale, Record<"confirmed" | "waiting" | "new", string>> = {
-  ar: { confirmed: "مؤكد", waiting: "بانتظار التأكيد", new: "جديد" },
-  en: { confirmed: "Confirmed", waiting: "Waiting", new: "New" },
+export const statusLabel: Record<Locale, Record<"confirmed" | "waiting" | "new" | "arrived" | "missed" | "cancelled", string>> = {
+  ar: { confirmed: "مؤكد", waiting: "بانتظار التأكيد", new: "جديد", arrived: "حضر", missed: "ما حضرش", cancelled: "اتلغى" },
+  en: { confirmed: "Confirmed", waiting: "Waiting", new: "New", arrived: "Arrived", missed: "No-show", cancelled: "Cancelled" },
 };

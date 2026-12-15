@@ -4,12 +4,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
-import { egyptianMobile } from "@/lib/phone";
-import type { BookingResult, DayView, Screen, Specialty, SpecialtyListItem } from "@/lib/types";
+import { egyptianMobile, whatsAppLink } from "@/lib/phone";
+import type { BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
 import { useLocale } from "@/components/locale";
 
 export function BookingApp() {
   const { locale, setLocale, t, ready } = useLocale();
+  const [clinicId, setClinicId] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>("loading");
   const [specialties, setSpecialties] = useState<SpecialtyListItem[]>([]);
   const [spec, setSpec] = useState<Specialty | null>(null);
@@ -22,10 +23,21 @@ export function BookingApp() {
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [day, setDay] = useState<DayView | null>(null);
+  const [linkCopied, setLinkCopied] = useState("");
+  const [bookingId, setBookingId] = useState("");
+  const [doctorId, setDoctorId] = useState("");
+  const [waitMode, setWaitMode] = useState(false);
+  const [board, setBoard] = useState<ClinicBoard | null>(null);
+  const [deskInput, setDeskInput] = useState("");
+  const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const specialtyId = spec?.id;
 
   useEffect(() => {
-    if (!ready) return;
+    setClinicId(new URLSearchParams(window.location.search).get("clinic") ?? "");
+  }, []);
+
+  useEffect(() => {
+    if (!ready || clinicId === null || clinicId) return;
     let active = true;
     api<SpecialtyListItem[]>(withLang("/api/specialties", locale))
       .then((items) => {
@@ -39,7 +51,29 @@ export function BookingApp() {
     return () => {
       active = false;
     };
-  }, [locale, ready]);
+  }, [locale, ready, clinicId]);
+
+  useEffect(() => {
+    if (!ready || !clinicId) return;
+    let active = true;
+    api<Specialty>(withLang(`/api/specialties/${clinicId}`, locale))
+      .then((next) => {
+        if (!active) return;
+        setSpec(next);
+        setServiceId((current) => current ?? next.services[0]?.id ?? null);
+        setScreen((current) =>
+          current === "loading" || current === "offline" ? (next.kind === "field" ? "stops" : "services") : current,
+        );
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setErrorCode(codeOf(caught));
+        setScreen("offline");
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, clinicId, locale]);
 
   useEffect(() => {
     if (!ready || !specialtyId) return;
@@ -60,7 +94,10 @@ export function BookingApp() {
     if (!ready || !specialtyId || !dateKey) return;
     if (screen !== "time" && screen !== "staff" && screen !== "details" && screen !== "done") return;
     let active = true;
-    api<DayView>(withLang(`/api/specialties/${specialtyId}/days/${dateKey}`, locale))
+    const code = sessionStorage.getItem(`clinic-desk:${specialtyId}`) ?? "";
+    const path = withLang(`/api/specialties/${specialtyId}/days/${dateKey}`, locale);
+    const doctor = doctorId ? `&doctor=${encodeURIComponent(doctorId)}` : "";
+    api<DayView>(`${code ? `${path}&code=${encodeURIComponent(code)}` : path}${doctor}`)
       .then((next) => {
         if (active) setDay(next);
       })
@@ -70,7 +107,7 @@ export function BookingApp() {
     return () => {
       active = false;
     };
-  }, [locale, ready, specialtyId, dateKey, screen]);
+  }, [locale, ready, specialtyId, dateKey, screen, doctorId]);
 
   function go(next: Screen) {
     setErrorCode("");
@@ -98,11 +135,38 @@ export function BookingApp() {
     go(next.kind === "field" ? "stops" : "services");
   }
 
+  function deskCode() {
+    if (!spec) return "";
+    return sessionStorage.getItem(`clinic-desk:${spec.id}`) ?? "";
+  }
+
+  function dayPath(id: string, key: string) {
+    const code = sessionStorage.getItem(`clinic-desk:${id}`) ?? "";
+    const path = withLang(`/api/specialties/${id}/days/${key}`, locale);
+    const doctor = doctorId ? `&doctor=${encodeURIComponent(doctorId)}` : "";
+    return `${code ? `${path}&code=${encodeURIComponent(code)}` : path}${doctor}`;
+  }
+
+  async function loadReminders(id: string) {
+    const code = sessionStorage.getItem(`clinic-desk:${id}`) ?? "";
+    if (!code) {
+      setReminders([]);
+      return;
+    }
+    const next = await api<ReminderItem[]>(`${withLang(`/api/specialties/${id}/reminders`, locale)}&code=${encodeURIComponent(code)}`);
+    setReminders(next);
+  }
+
   async function loadDay(key: string) {
     if (!spec) return;
-    const next = await api<DayView>(withLang(`/api/specialties/${spec.id}/days/${key}`, locale));
+    const next = await api<DayView>(dayPath(spec.id, key));
     setDay(next);
     setDateKey(key);
+    const code = sessionStorage.getItem(`clinic-desk:${spec.id}`) ?? "";
+    if (code) {
+      const loaded = await api<ClinicBoard>(`${withLang(`/api/specialties/${spec.id}/board`, locale)}&code=${encodeURIComponent(code)}&date=${key}`);
+      setBoard(loaded);
+    }
   }
 
   async function showTime() {
@@ -123,6 +187,12 @@ export function BookingApp() {
 
   async function showStaff() {
     if (!spec) return;
+    if (!deskCode()) {
+      setDeskInput("");
+      go("desk");
+      return;
+    }
+    await loadReminders(spec.id);
     if (spec.kind === "field") {
       const stop = spec.stops.find((item) => item.date === dateKey) ?? spec.stops[0];
       if (!stop) return;
@@ -138,15 +208,29 @@ export function BookingApp() {
 
   async function confirmBooking() {
     if (!spec || !dateKey || !time || !serviceId || saving) return;
+    if (waitMode) {
+      try {
+        await api(withLang(`/api/specialties/${spec.id}/waitlist`, locale), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: dateKey, time, serviceId, doctorId, name, phone }),
+        });
+        go("done");
+      } catch (caught) {
+        report(caught);
+      }
+      return;
+    }
     setSaving(true);
     setErrorCode("");
     try {
       const result = await api<BookingResult>(withLang(`/api/specialties/${spec.id}/bookings`, locale), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: dateKey, time, serviceId, name, phone, lang: locale }),
+        body: JSON.stringify({ date: dateKey, time, serviceId, doctorId, name, phone, lang: locale }),
       });
       setName(result.booking.name);
+      setBookingId(result.booking.id);
       go("done");
     } catch (caught) {
       report(caught);
@@ -159,7 +243,68 @@ export function BookingApp() {
     if (!spec || !dateKey) return;
     await api(withLang(`/api/specialties/${spec.id}/bookings`, locale), { method: "DELETE" });
     await loadDay(dateKey);
+    await loadReminders(spec.id);
   }
+
+  async function unlockDesk() {
+    if (!spec) return;
+    await api(withLang(`/api/specialties/${spec.id}/desk`, locale), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: deskInput.trim() }),
+    });
+    sessionStorage.setItem(`clinic-desk:${spec.id}`, deskInput.trim());
+    await showStaff();
+  }
+
+  async function changeStatus(id: string, status: VisitStatus) {
+    if (!spec || !dateKey) return;
+    await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/status`, locale), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: deskCode(), status }),
+    });
+    await loadDay(dateKey);
+    await loadReminders(spec.id);
+  }
+
+  async function toggleBlock(timeValue: string, blocked: boolean) {
+    if (!spec || !dateKey) return;
+    await api(withLang(`/api/specialties/${spec.id}/blocks`, locale), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: deskCode(), date: dateKey, time: timeValue, blocked, doctorId }),
+    });
+    await loadDay(dateKey);
+  }
+
+  async function cyclePay(id: string, pay: "due" | "deposit" | "paid") {
+    if (!spec || !dateKey) return;
+    const nextPay = pay === "due" ? "deposit" : pay === "deposit" ? "paid" : "due";
+    await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/pay`, locale), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: deskCode(), pay: nextPay }),
+    });
+    await loadDay(dateKey);
+  }
+
+  async function sendReminder(item: ReminderItem) {
+    if (!spec) return;
+    const text = `${item.text}\n${window.location.origin}/reply?clinic=${spec.id}&booking=${item.id}`;
+    window.open(whatsAppLink(item.phone, text), "_blank", "noopener,noreferrer");
+    await api(withLang(`/api/specialties/${spec.id}/bookings/${item.id}/reminder`, locale), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: deskCode(), kind: item.kind }),
+    });
+    await loadReminders(spec.id);
+  }
+
+  useEffect(() => {
+    if (!spec?.doctors?.length) return;
+    if (!spec.doctors.some((doctor) => doctor.id === doctorId)) setDoctorId(spec.doctors[0].id);
+  }, [spec, doctorId]);
 
   const service = spec?.services.find((item) => item.id === serviceId) ?? null;
   const localPhone = egyptianMobile(phone);
@@ -187,7 +332,7 @@ export function BookingApp() {
   return (
     <div className="flex min-h-screen w-full flex-col bg-white text-black">
       <div className="h-1 w-full bg-brand" />
-      <header className="sticky top-0 z-20 w-full border-b border-black/10 bg-white">
+      <header className="no-print sticky top-0 z-20 w-full border-b border-black/10 bg-white">
         <div className="flex w-full flex-wrap items-end justify-between gap-4 px-6 py-5 lg:px-10">
           <div>
             <p className="text-sm font-bold text-brand">
@@ -203,17 +348,19 @@ export function BookingApp() {
               <nav className="flex flex-wrap gap-2">
                 <NavButton active={bookingOn} onClick={() => go(spec.kind === "field" ? "stops" : "services")}>{t.booking}</NavButton>
                 <NavButton active={screen === "staff"} onClick={() => void showStaff().catch(report)}>{t.schedule}</NavButton>
-                <NavButton
-                  active={false}
-                  onClick={() => {
-                    setSpec(null);
-                    setTime(null);
-                    setDay(null);
-                    go("specialties");
-                  }}
-                >
-                  {t.specialtiesNav}
-                </NavButton>
+                {clinicId ? null : (
+                  <NavButton
+                    active={false}
+                    onClick={() => {
+                      setSpec(null);
+                      setTime(null);
+                      setDay(null);
+                      go("specialties");
+                    }}
+                  >
+                    {t.specialtiesNav}
+                  </NavButton>
+                )}
               </nav>
             ) : null}
             <div className="flex border border-black">
@@ -234,37 +381,52 @@ export function BookingApp() {
       <main className="w-full flex-1 px-6 py-8 lg:px-10">
         {spec ? (
           <img
-            src={clinicPhoto(selectedStop?.id || spec.id)}
+            src={selectedStop ? clinicPhoto(selectedStop.id) : spec.photo || clinicPhoto(spec.id)}
             alt={selectedStop?.place || spec.clinic.name}
             className="mb-8 h-56 w-full object-cover sm:h-72"
           />
         ) : null}
         {screen === "loading" ? <Heading title={t.loading} /> : null}
-        {screen === "offline" ? <Heading title={t.offlineTitle} hint={t.offlineHint} /> : null}
+        {screen === "offline" ? (
+          <Heading title={errorCode === "missing_specialty" ? error : t.offlineTitle} hint={errorCode === "missing_specialty" ? undefined : t.offlineHint} />
+        ) : null}
         {screen === "specialties" ? (
           <section>
             <Heading title={t.specialties} hint={t.specialtiesHint} />
             {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
             <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
               {specialties.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void chooseSpecialty(item.id).catch(report)}
-                  className="overflow-hidden border border-black/15 bg-white text-start transition hover:border-brand"
-                >
-                  <img src={clinicPhoto(item.id)} alt="" className="aspect-[16/9] w-full object-cover" />
-                  <div className="p-5">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span className="text-xl font-bold">{item.label}</span>
-                    <span className="text-sm font-bold text-brand">{item.kind === "field" ? t.fieldBadge : t.servicesCount(item.serviceCount)}</span>
-                  </div>
-                  <div className="mt-3 flex justify-between gap-4 text-sm text-black/70">
-                    <span>{item.blurb}</span>
-                    <span>{item.area}</span>
-                  </div>
-                  </div>
-                </button>
+                <div key={item.id} className="overflow-hidden border border-black/15 bg-white">
+                  <button
+                    type="button"
+                    onClick={() => void chooseSpecialty(item.id).catch(report)}
+                    className="w-full text-start transition hover:border-brand"
+                  >
+                    <img src={clinicPhoto(item.id)} alt="" className="aspect-[16/9] w-full object-cover" />
+                    <div className="p-5">
+                      <div className="flex items-baseline justify-between gap-4">
+                        <span className="text-xl font-bold">{item.label}</span>
+                        <span className="text-sm font-bold text-brand">{item.kind === "field" ? t.fieldBadge : t.servicesCount(item.serviceCount)}</span>
+                      </div>
+                      <div className="mt-3 flex justify-between gap-4 text-sm text-black/70">
+                        <span>{item.blurb}</span>
+                        <span>{item.area}</span>
+                      </div>
+                      <span className="mt-3 block text-sm font-bold text-black">{t.deskCode(item.deskCode)}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = `${window.location.origin}/?clinic=${item.id}`;
+                      void navigator.clipboard.writeText(url);
+                      setLinkCopied(item.id);
+                    }}
+                    className="w-full border-t border-black/10 px-5 py-3 text-start text-sm font-bold text-brand"
+                  >
+                    {linkCopied === item.id ? t.linkCopied : t.patientLink}
+                  </button>
+                </div>
               ))}
             </div>
           </section>
@@ -354,7 +516,14 @@ export function BookingApp() {
                 );
               })}
             </div>}
-            <h2 className={`mb-4 text-lg font-bold ${spec.kind === "field" ? "" : "mt-8"}`}>{t.appointments}</h2>
+            <div className="mb-4 mt-6 flex flex-wrap gap-2">
+              {(spec.doctors ?? []).map((doctor) => (
+                <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                  {doctor.name}
+                </button>
+              ))}
+            </div>
+            <h2 className="mb-4 text-lg font-bold">{t.appointments}</h2>
             <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
               {(day?.slots ?? []).map((slot) => {
                 const selected = time === slot.time;
@@ -362,13 +531,13 @@ export function BookingApp() {
                   <button
                     key={slot.time}
                     type="button"
-                    disabled={slot.taken}
-                    onClick={() => setTime(slot.time)}
+                    disabled={slot.blocked}
+                    onClick={() => { setWaitMode(Boolean(slot.taken)); setTime(slot.time); }}
                     className={`border px-3 py-4 text-center font-bold disabled:opacity-40 ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
                   >
                     <span className="block">{formatSlot(slot.time, locale)}</span>
                     <small className="mt-1 block text-xs font-bold text-black/60">
-                      {slot.taken ? t.taken : selected ? t.selected : t.free}
+                      {slot.blocked ? t.blocked : slot.taken ? t.waitlist : selected && waitMode ? t.waitlist : selected ? t.selected : t.free}
                     </small>
                   </button>
                 );
@@ -380,7 +549,7 @@ export function BookingApp() {
         {screen === "details" && spec && service && dateKey && time ? (
           <section className="grid w-full gap-6 lg:grid-cols-2">
             <div>
-              <Heading title={t.patientDetails} />
+              <Heading title={waitMode ? t.waitlist : t.patientDetails} hint={waitMode ? t.joinWait : undefined} />
               {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
               <label className="mb-4 block text-sm font-bold">
                 {t.name}
@@ -426,14 +595,63 @@ export function BookingApp() {
             <div className="border border-brand bg-brand/10 p-5 leading-8 whitespace-pre-wrap">
               <span className="mb-2 block text-sm font-bold text-brand">{t.whatsapp} · {spec.clinic.name}</span>
               {reminder}
+              {bookingId ? (
+                <a
+                  href={whatsAppLink(phone, `${reminder}\n${window.location.origin}/reply?clinic=${spec.id}&booking=${bookingId}`)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-4 inline-block bg-brand px-4 py-2 text-sm font-bold text-white"
+                >
+                  {t.openWhatsApp}
+                </a>
+              ) : null}
             </div>
+          </section>
+        ) : null}
+
+        {screen === "desk" && spec ? (
+          <section className="max-w-md">
+            <Heading title={t.deskTitle} hint={t.deskHint} />
+            {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
+            <input
+              value={deskInput}
+              onChange={(event) => setDeskInput(event.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              className="font-latin w-full border border-black/15 px-4 py-3 text-left text-base outline-none focus:border-brand"
+            />
+            <button type="button" onClick={() => void unlockDesk().catch(report)} className="mt-4 bg-brand px-5 py-3 font-bold text-white">
+              {t.deskAction}
+            </button>
           </section>
         ) : null}
 
         {screen === "staff" && spec && dateKey ? (
           <section>
+            <div className="no-print">
+            <Heading title={t.reminders} />
+            <div className="mb-8 grid w-full gap-3">
+              {reminders.map((item) => (
+                <div key={`${item.id}-${item.kind}`} className="flex flex-wrap items-center justify-between gap-3 border border-black/15 p-4">
+                  <div>
+                    <strong>{item.name}</strong>
+                    <span className="mt-1 block text-sm text-black/70">
+                      {item.kind === "two_hours" ? t.twoHours : t.dayBefore} · {dayLabel(parseKey(item.dateKey), locale)} · {formatSlot(item.time, locale)}
+                    </span>
+                  </div>
+                  {item.due ? (
+                    <button type="button" onClick={() => void sendReminder(item).catch(report)} className="bg-brand px-4 py-2 text-sm font-bold text-white">
+                      {t.sendWhatsApp}
+                    </button>
+                  ) : (
+                    <span className="text-sm font-bold text-black/50">{t.reminderLater}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            </div>
             <div className="mb-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-              <Stat value={(day?.appointments.length ?? 0).toString()} label={t.dayCount} />
+              <Stat value={(day?.appointments.filter((item) => item.status !== "cancelled").length ?? 0).toString()} label={t.dayCount} />
               <Stat value={(day?.appointments.filter((item) => item.status === "waiting").length ?? 0).toString()} label={t.waitingCount} />
               <Stat value={(day?.appointments.filter((item) => item.status === "new").length ?? 0).toString()} label={t.newCount} />
             </div>
@@ -469,33 +687,155 @@ export function BookingApp() {
                     );
                   })}
             </div>
+            <div className="mt-6 flex flex-wrap gap-2">
+              {(spec.doctors ?? []).map((doctor) => (
+                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                  {doctor.name}
+                </button>
+              ))}
+              <button type="button" onClick={() => window.print()} className="no-print border border-black px-4 py-2 font-bold">{t.printDay}</button>
+            </div>
             <div className="mt-8 w-full overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-start">
+              <table className="w-full min-w-[720px] border-collapse text-start">
                 <thead>
                   <tr className="border-b-2 border-black">
                     <th className="py-3 font-bold">{t.time}</th>
                     <th className="py-3 font-bold">{t.patient}</th>
                     <th className="py-3 font-bold">{t.serviceLabel}</th>
                     <th className="py-3 font-bold">{t.status}</th>
+                    <th className="py-3 font-bold" />
                   </tr>
                 </thead>
                 <tbody>
-                  {(day?.appointments ?? []).map((item) => (
-                    <tr key={`${item.time}-${item.name}`} className="border-b border-black/10">
-                      <td className="py-4 font-bold">{formatSlot(item.time, locale)}</td>
-                      <td className="py-4">{item.name}</td>
-                      <td className="py-4">{item.serviceName}</td>
-                      <td className="py-4">
-                        <span className={item.status === "new" ? "bg-brand px-3 py-1 text-sm font-bold text-white" : item.status === "confirmed" ? "bg-black px-3 py-1 text-sm font-bold text-white" : "border border-black px-3 py-1 text-sm font-bold"}>
-                          {statusLabel[locale][item.status]}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {(day?.slots ?? []).map((slot) => {
+                    const visit = (day?.appointments ?? []).find((item) => item.time === slot.time && item.status !== "cancelled");
+                    return (
+                      <tr key={slot.time} className="border-b border-black/10">
+                        <td className="py-4 font-bold">{formatSlot(slot.time, locale)}</td>
+                        <td className="py-4">
+                          <div>{visit ? visit.name : "—"}</div>
+                          {visit && visit.sessionsTotal > 0 ? <div className="text-sm text-black/60">{t.sessionsOf(visit.sessions, visit.sessionsTotal)}</div> : null}
+                        </td>
+                        <td className="py-4">{visit ? visit.serviceName : "—"}</td>
+                        <td className="py-4">
+                          <span className={visit?.status === "new" ? "bg-brand px-3 py-1 text-sm font-bold text-white" : visit && (visit.status === "confirmed" || visit.status === "arrived") ? "bg-black px-3 py-1 text-sm font-bold text-white" : slot.blocked ? "border border-brand px-3 py-1 text-sm font-bold text-brand" : "border border-black/20 px-3 py-1 text-sm font-bold text-black/60"}>
+                            {visit ? statusLabel[locale][visit.status] : slot.blocked ? t.blocked : t.free}
+                          </span>
+                        </td>
+                        <td className="py-4">
+                          {visit?.id ? (
+                            <span className="flex flex-wrap gap-2">
+                              <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.arrived}</button>
+                              <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.missed}</button>
+                              <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.cancelVisit}</button>
+                              <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className="border border-brand px-2 py-1 text-xs font-bold text-brand">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
+                              {visit.status === "arrived" ? (
+                                <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className="border border-black px-2 py-1 text-xs font-bold">{t.followUp}</a>
+                              ) : null}
+                            </span>
+                          ) : visit ? null : (
+                            <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className="border border-black/20 px-2 py-1 text-xs font-bold">
+                              {slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            <button type="button" onClick={() => void clearBookings().catch(report)} className="mt-6 text-sm font-bold text-black/60">
+            {board ? (
+              <div className="no-print mt-8 grid gap-6 border-t border-black/10 pt-6">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Stat value={String(board.report.booked)} label={t.dayCount} />
+                  <Stat value={String(board.report.arrived)} label={t.reportArrived} />
+                  <Stat value={String(board.report.missed)} label={t.reportMissed} />
+                  <Stat value={String(board.report.due)} label={t.reportDue} />
+                </div>
+                <div>
+                  <h3 className="mb-3 font-bold">{t.waitlist}</h3>
+                  {board.waitlist.length ? board.waitlist.map((item) => (
+                    <p key={item.id} className="border-b border-black/10 py-2">{item.name} · {formatSlot(item.time, locale)} · {item.serviceName}</p>
+                  )) : <p className="text-sm text-black/60">—</p>}
+                </div>
+                <div className="grid gap-3">
+                  {board.patients.map((patient) => (
+                    <form key={`${patient.phone}-${patient.note}`} className="grid gap-2 border border-black/15 p-4" onSubmit={(event) => {
+                      event.preventDefault();
+                      const note = new FormData(event.currentTarget).get("note");
+                      void api(withLang(`/api/specialties/${spec.id}/patients`, locale), {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ code: deskCode(), phone: patient.phone, note }),
+                      }).then(() => loadDay(dateKey)).catch(report);
+                    }}>
+                      <strong>{patient.name}</strong>
+                      <span className="font-latin text-sm" dir="ltr">{patient.phone}</span>
+                      <label className="text-sm font-bold">{t.note}
+                        <input name="note" defaultValue={patient.note} className="mt-1 w-full border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                      <button type="submit" className="justify-self-start border border-black px-3 py-2 text-sm font-bold">{t.saveNote}</button>
+                    </form>
+                  ))}
+                </div>
+                <form key={`${board.settings.open}-${board.settings.close}-${board.settings.photo}-${board.patients.map((patient) => patient.note).join("|")}`} className="grid gap-3 border border-black/15 p-4" onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  const prices: Record<string, string> = {};
+                  for (const service of spec.services) prices[service.id] = String(form.get(`price-${service.id}`) || "");
+                  const stops = [...(board.settings.stops || [])];
+                  const stopDate = String(form.get("stopDate") || "");
+                  const stopPlace = String(form.get("stopPlace") || "").trim();
+                  if (spec.kind === "field" && stopDate && stopPlace) {
+                    stops.push({ id: stopDate, date: stopDate, place: stopPlace, area: String(form.get("stopArea") || stopPlace) });
+                  }
+                  void api<Specialty>(withLang(`/api/specialties/${spec.id}/settings`, locale), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      code: deskCode(),
+                      lang: locale,
+                      open: form.get("open"),
+                      close: form.get("close"),
+                      step: Number(form.get("step")),
+                      closedWeekday: Number(form.get("closedWeekday")),
+                      prices,
+                      photo: form.get("photo"),
+                      stops,
+                    }),
+                  }).then((next) => { setSpec(next); return loadDay(dateKey); }).catch(report);
+                }}>
+                  <h3 className="font-bold">{t.hours}</h3>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <input name="open" defaultValue={board.settings.open} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
+                    <input name="close" defaultValue={board.settings.close} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
+                    <input name="step" defaultValue={String(board.settings.step)} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
+                  </div>
+                  {spec.kind === "field" ? null : (
+                    <select name="closedWeekday" defaultValue={String(board.settings.closedWeekday)} className="border border-black/15 px-3 py-2">
+                      {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{weekdayByIndex(day, locale)}</option>)}
+                    </select>
+                  )}
+                  {spec.services.map((service) => (
+                    <label key={service.id} className="grid gap-1 text-sm font-bold">
+                      {service.name}
+                      <input name={`price-${service.id}`} defaultValue={board.settings.prices[service.id] || service.price} className="border border-black/15 px-3 py-2 font-normal" />
+                    </label>
+                  ))}
+                  <input name="photo" defaultValue={board.settings.photo} dir="ltr" placeholder="https://" className="font-latin border border-black/15 px-3 py-2" />
+                  {spec.kind === "field" ? (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input name="stopDate" type="date" className="border border-black/15 px-3 py-2" />
+                      <input name="stopPlace" className="border border-black/15 px-3 py-2" />
+                      <input name="stopArea" className="border border-black/15 px-3 py-2" />
+                    </div>
+                  ) : null}
+                  <button type="submit" className="justify-self-start bg-brand px-4 py-2 font-bold text-white">{t.saveClinic}</button>
+                </form>
+              </div>
+            ) : null}
+            <button type="button" onClick={() => void clearBookings().catch(report)} className="no-print mt-6 text-sm font-bold text-black/60">
               {t.clearDemo}
             </button>
           </section>
@@ -508,6 +848,7 @@ export function BookingApp() {
             saving={saving}
             copied={copied}
             field={spec?.kind === "field"}
+            waitMode={waitMode}
             labels={t}
         onNext={() => void showTime().catch(report)}
         onBack={() => go(screen === "details" ? "time" : "services")}
@@ -606,6 +947,7 @@ function ActionBar({
   saving,
   copied,
   field,
+  waitMode,
   labels,
   onNext,
   onBack,
@@ -621,6 +963,7 @@ function ActionBar({
   saving: boolean;
   copied: boolean;
   field: boolean;
+  waitMode: boolean;
   labels: {
     newFromPatient: string;
     continueTime: string;
@@ -628,6 +971,7 @@ function ActionBar({
     continue: string;
     saving: string;
     confirm: string;
+    joinWait: string;
     showInSchedule: string;
     copied: string;
     copyReminder: string;
@@ -641,7 +985,7 @@ function ActionBar({
   onCopy: () => void;
   onRestart: () => void;
 }) {
-  if (screen === "loading" || screen === "offline" || screen === "specialties" || screen === "stops" || screen === "staff") {
+  if (screen === "loading" || screen === "offline" || screen === "specialties" || screen === "stops" || screen === "desk" || screen === "staff") {
     if (screen !== "staff") return null;
     return (
       <Bar>
@@ -672,7 +1016,7 @@ function ActionBar({
     return (
       <Bar>
         <Ghost onClick={onBack}>{labels.back}</Ghost>
-        <Primary disabled={saving} onClick={onConfirm}>{saving ? labels.saving : labels.confirm}</Primary>
+        <Primary disabled={saving} onClick={onConfirm}>{saving ? labels.saving : waitMode ? labels.joinWait : labels.confirm}</Primary>
       </Bar>
     );
   }
@@ -687,7 +1031,7 @@ function ActionBar({
 
 function Bar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 w-full border-t border-black/10 bg-white px-6 py-4 lg:px-10">
+    <div className="no-print sticky bottom-0 w-full border-t border-black/10 bg-white px-6 py-4 lg:px-10">
       <div className="flex w-full flex-wrap gap-3">{children}</div>
     </div>
   );

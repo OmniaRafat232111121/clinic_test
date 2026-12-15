@@ -12,3 +12,9 @@ export function egyptianMobile(value: string) {
   const phone = normalizePhone(value);
   return phonePattern.test(phone) ? phone : "";
 }
+
+export function whatsAppLink(phone: string, text: string) {
+  const local = normalizePhone(phone);
+  const international = local.startsWith("0") ? `2${local}` : local;
+  return `https://wa.me/${international}?text=${encodeURIComponent(text)}`;
+}

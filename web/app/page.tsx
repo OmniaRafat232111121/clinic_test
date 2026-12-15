@@ -1,5 +1,5 @@
-import { BookingApp } from "@/components/booking-app";
+import { HomeGate } from "@/components/home-gate";
 
 export default function Home() {
-  return <BookingApp />;
+  return <HomeGate />;
 }

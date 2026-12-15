@@ -14,6 +14,7 @@ export type SpecialtyListItem = {
   blurb: string;
   area: string;
   serviceCount: number;
+  deskCode: string;
 };
 
 export type Service = {
@@ -21,8 +22,11 @@ export type Service = {
   name: string;
   detail: string;
   minutes: number;
+  sessions?: number;
   price: string;
 };
+
+export type Doctor = { id: string; name: string };
 
 export type Specialty = {
   id: string;
@@ -32,23 +36,71 @@ export type Specialty = {
   clinic: { name: string; doctor: string; area: string };
   closedWeekday: number;
   slots: string[];
+  photo?: string;
+  doctors: Doctor[];
   stops: FieldStop[];
   services: Service[];
 };
 
+export type VisitStatus = "new" | "confirmed" | "waiting" | "arrived" | "missed" | "cancelled";
+
 export type Appointment = {
+  id: string;
   time: string;
   name: string;
+  phone: string;
   serviceId: string;
   serviceName: string;
-  status: "confirmed" | "waiting" | "new";
+  status: VisitStatus;
+  doctorId: string;
+  pay: "due" | "deposit" | "paid";
+  sessions: number;
+  sessionsTotal: number;
 };
 
 export type DayView = {
   date: string;
   closed: boolean;
-  slots: { time: string; taken: boolean }[];
+  slots: { time: string; taken: boolean; blocked?: boolean }[];
   appointments: Appointment[];
+  place?: string;
+};
+
+export type ReminderItem = {
+  id: string;
+  name: string;
+  phone: string;
+  dateKey: string;
+  time: string;
+  kind: "day_before" | "two_hours";
+  due: boolean;
+  text: string;
+};
+
+export type ClinicBoard = {
+  report: { booked: number; arrived: number; missed: number; due: number };
+  waitlist: { id: string; name: string; phone: string; time: string; serviceName: string }[];
+  patients: { phone: string; name: string; note: string; sessions: number; sessionsTotal: number }[];
+  settings: {
+    open: string;
+    close: string;
+    step: number;
+    closedWeekday: number;
+    prices: Record<string, string>;
+    photo: string;
+    stops?: { id: string; date: string; place: string; area: string }[];
+  };
+};
+
+export type ReplyBooking = {
+  id: string;
+  name: string;
+  date: string;
+  time: string;
+  serviceName: string;
+  status: VisitStatus;
+  clinic: string;
+  place: string;
 };
 
 export type BookingResult = {
@@ -73,4 +125,5 @@ export type Screen =
   | "time"
   | "details"
   | "done"
+  | "desk"
   | "staff";

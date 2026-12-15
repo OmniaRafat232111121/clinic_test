@@ -10,8 +10,12 @@ html[lang="en"] {
   --font-sans: var(--font-inter), "Segoe UI", sans-serif;
 }
 
-body {
-  background: #fff;
-  color: #000;
-  font-family: var(--font-sans);
-}
+  body {
+    background: #fff;
+    color: #000;
+    font-family: var(--font-sans);
+  }
+
+  @media print {
+    header, .no-print { display: none !important; }
+  }
