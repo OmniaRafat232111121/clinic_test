@@ -5,6 +5,7 @@ import {
   joinWaitlist,
   savePatientNote,
   saveSettings,
+  searchPatients,
   setPay,
   checkDesk,
   clearNewBookings,
@@ -170,7 +171,7 @@ app.post("/api/specialties/:id/bookings", (req, res) => {
   const lang = language(req.body?.lang || req.query.lang);
   const result = createBooking(spec, req.body || {}, lang);
   res.status(result.status).json(result.status === 201
-    ? { booking: result.booking, reminder: result.reminder }
+    ? { booking: result.booking, count: result.count || 1, reminder: result.reminder }
     : { code: result.code });
 });
 
@@ -219,6 +220,19 @@ app.post("/api/specialties/:id/waitlist", (req, res) => {
   }
   const result = joinWaitlist(spec, req.body || {});
   res.status(result.status).json(result.status === 201 ? { item: result.item } : { code: result.code });
+});
+
+app.get("/api/specialties/:id/patients/search", (req, res) => {
+  const spec = findSpecialty(req.params.id);
+  if (!spec) {
+    res.status(404).json({ code: "missing_specialty" });
+    return;
+  }
+  if (!checkDesk(spec, req.query.code)) {
+    res.status(401).json({ code: "bad_code" });
+    return;
+  }
+  res.json(searchPatients(spec, req.query.q));
 });
 
 app.post("/api/specialties/:id/patients", (req, res) => {

@@ -187,6 +187,32 @@ function doctorsOf(spec) {
   return spec.doctors?.length ? spec.doctors : [{ id: "lead", name: spec.clinic.doctor }];
 }
 
+function doctorShift(spec, doctorId) {
+  const saved = settingsFor(spec.id).doctorShifts?.[doctorId] || {};
+  const offWeekdays = Array.isArray(saved.offWeekdays) ? saved.offWeekdays.map(Number).filter((day) => day >= 0 && day <= 6) : [];
+  return { open: String(saved.open || ""), close: String(saved.close || ""), offWeekdays };
+}
+
+function slotsForDoctor(spec, doctorId) {
+  const shift = doctorShift(spec, doctorId);
+  const custom = buildSlots(shift.open, shift.close, settingsFor(spec.id).step || 30);
+  if (!custom.length) return activeSlots(spec);
+  const allowed = new Set(activeSlots(spec));
+  const next = custom.filter((time) => allowed.has(time));
+  return next.length ? next : activeSlots(spec);
+}
+
+function doctorClosed(spec, doctorId, dateKey) {
+  const date = parseKey(dateKey);
+  if (Number.isNaN(date.getTime())) return true;
+  if (spec.kind === "field") {
+    if (!stopOn(spec, dateKey)) return true;
+  } else if (date.getDay() === activeClosed(spec)) {
+    return true;
+  }
+  return doctorShift(spec, doctorId).offWeekdays.includes(date.getDay());
+}
+
 function priceOf(spec, service, lang) {
   const custom = settingsFor(spec.id).prices?.[service.id];
   return custom ? String(custom) : text(service.price, lang);
@@ -223,7 +249,11 @@ export function publicSpecialty(spec, lang = "ar") {
     closedWeekday: activeClosed(spec),
     slots: activeSlots(spec),
     photo: settingsFor(spec.id).photo || "",
-    doctors: doctorsOf(spec).map((doctor) => ({ id: doctor.id, name: text(doctor.name, lang) })),
+    doctors: doctorsOf(spec).map((doctor) => ({
+      id: doctor.id,
+      name: text(doctor.name, lang),
+      offWeekdays: doctorShift(spec, doctor.id).offWeekdays,
+    })),
     stops: stopsFor(spec).map((stop) => ({
       id: stop.id,
       date: stop.date,
@@ -319,16 +349,16 @@ function presentBooking(spec, item, lang) {
     status: item.status,
     doctorId: item.doctorId || doctorsOf(spec)[0].id,
     pay: item.pay || "due",
+    price: serviceById(spec, item.serviceId) ? priceOf(spec, serviceById(spec, item.serviceId), lang) : "",
     sessions: sessionCount(spec, item.phone, item.serviceId),
     sessionsTotal: serviceById(spec, item.serviceId)?.sessions || 0,
   };
 }
 
 export function dayView(spec, dateKey, lang = "ar", deskOk = false, doctorId = "") {
-  const date = parseKey(dateKey);
   const stop = stopOn(spec, dateKey);
-  const closed = spec.kind === "field" ? !stop : date.getDay() === activeClosed(spec);
   const doctor = doctorId || doctorsOf(spec)[0].id;
+  const closed = doctorClosed(spec, doctor, dateKey);
   const blocked = new Set(blocksFor(spec.id).filter((item) => item.dateKey === dateKey && (!item.doctorId || item.doctorId === doctor)).map((item) => item.time));
   const appointments = closed
     ? []
@@ -337,7 +367,7 @@ export function dayView(spec, dateKey, lang = "ar", deskOk = false, doctorId = "
       .filter((item) => item.doctorId === doctor)
       .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
   const taken = new Set(appointments.filter((item) => item.status !== "cancelled").map((item) => item.time));
-  const slots = activeSlots(spec);
+  const slots = slotsForDoctor(spec, doctor);
   return {
     date: dateKey,
     closed,
@@ -528,16 +558,14 @@ export function createBooking(spec, input, lang = "ar") {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || Number.isNaN(parseKey(dateKey).getTime())) {
     return { status: 400, code: "bad_date" };
   }
-  if (spec.kind === "field" && !stopOn(spec, dateKey)) {
-    return { status: 400, code: "not_a_stop" };
+  if (doctorClosed(spec, doctorId, dateKey)) {
+    return { status: 400, code: spec.kind === "field" && !stopOn(spec, dateKey) ? "not_a_stop" : "closed_day" };
   }
-  if (spec.kind !== "field" && parseKey(dateKey).getDay() === activeClosed(spec)) {
-    return { status: 400, code: "closed_day" };
-  }
-  if (!activeSlots(spec).includes(time)) {
+  if (!slotsForDoctor(spec, doctorId).includes(time)) {
     return { status: 400, code: "bad_time" };
   }
-  if (!serviceById(spec, serviceId)) {
+  const service = serviceById(spec, serviceId);
+  if (!service) {
     return { status: 400, code: "bad_service" };
   }
   if (name.length < 3) {
@@ -546,31 +574,41 @@ export function createBooking(spec, input, lang = "ar") {
   if (!phonePattern.test(phone)) {
     return { status: 400, code: "bad_phone" };
   }
-  const view = dayView(spec, dateKey, lang, true, doctorId);
-  if (view.slots.some((slot) => slot.time === time && slot.taken)) {
-    return { status: 409, code: "taken" };
+  const repeats = input.repeat && (service.sessions || 0) > 1 ? service.sessions : 1;
+  const created = [];
+  let cursor = dateKey;
+  for (let guard = 0; created.length < repeats && guard < repeats * 8; guard += 1) {
+    const open = !doctorClosed(spec, doctorId, cursor) && slotsForDoctor(spec, doctorId).includes(time);
+    const free = open && !dayView(spec, cursor, lang, true, doctorId).slots.some((slot) => slot.time === time && slot.taken);
+    if (free) {
+      created.push({
+        id: `${Date.now()}-${created.length}`,
+        dateKey: cursor,
+        time,
+        serviceId,
+        doctorId,
+        name,
+        phone,
+        pay: "due",
+        status: "new",
+      });
+    } else if (created.length === 0) {
+      return { status: 409, code: "taken" };
+    }
+    const next = parseKey(cursor);
+    next.setDate(next.getDate() + 7);
+    cursor = dateKeyOf(next);
   }
-
-  const booking = {
-    id: `${Date.now()}`,
-    dateKey,
-    time,
-    serviceId,
-    doctorId,
-    name,
-    phone,
-    pay: "due",
-    status: "new",
-  };
+  const booking = created[0];
   const patients = patientsFor(spec.id);
   const patient = patients.find((item) => item.phone === phone) || { phone, name, note: "" };
   patient.name = name;
   patient.lastVisit = { dateKey, time, serviceId };
   savePart(spec.id, {
-    bookings: [...bookingsFor(spec.id), booking],
+    bookings: [...bookingsFor(spec.id), ...created],
     patients: patients.some((item) => item.phone === phone) ? patients : [...patients, patient],
   });
-  return { status: 201, booking, reminder: reminderText(spec, booking, lang) };
+  return { status: 201, booking, count: created.length, reminder: reminderText(spec, booking, lang) };
 }
 
 export function clearNewBookings(spec) {
@@ -606,6 +644,19 @@ export function saveSettings(spec, input) {
     photo: input.photo === undefined ? current.photo || "" : String(input.photo || ""),
     stops: Array.isArray(input.stops) ? input.stops : current.stops || [],
   };
+  if (input.doctorId) {
+    const offWeekdays = (Array.isArray(input.offWeekdays) ? input.offWeekdays : String(input.offWeekdays || "").split(","))
+      .map(Number)
+      .filter((day) => day >= 0 && day <= 6);
+    next.doctorShifts = {
+      ...(current.doctorShifts || {}),
+      [String(input.doctorId)]: {
+        open: String(input.doctorOpen || ""),
+        close: String(input.doctorClose || ""),
+        offWeekdays,
+      },
+    };
+  }
   if (slots.length) next.slots = slots;
   savePart(spec.id, { settings: next });
   return { status: 200, settings: next };
@@ -652,17 +703,52 @@ export function setPay(spec, bookingId, pay) {
   return { status: 200, ok: true };
 }
 
+export function searchPatients(spec, query) {
+  const textQuery = String(query || "").trim().toLowerCase();
+  const digits = textQuery.replace(/\D/g, "");
+  if (textQuery.length < 2) return [];
+  const found = new Map();
+  for (const patient of patientsFor(spec.id)) {
+    found.set(patient.phone, { phone: patient.phone, name: patient.name, note: patient.note || "" });
+  }
+  for (const booking of bookingsFor(spec.id)) {
+    if (!found.has(booking.phone)) found.set(booking.phone, { phone: booking.phone, name: booking.name, note: "" });
+  }
+  return [...found.values()].filter((item) => {
+    const name = String(item.name || "").toLowerCase();
+    return name.includes(textQuery) || (digits.length >= 3 && String(item.phone).includes(digits));
+  }).slice(0, 20);
+}
+
+function weekKeys(dateKey) {
+  const date = parseKey(dateKey);
+  const start = new Date(date);
+  start.setDate(date.getDate() - ((date.getDay() + 1) % 7));
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    return dateKeyOf(day);
+  });
+}
+
+function reportOf(bookings) {
+  const active = bookings.filter((item) => item.status !== "cancelled");
+  return {
+    booked: active.length,
+    arrived: active.filter((item) => item.status === "arrived").length,
+    missed: bookings.filter((item) => item.status === "missed").length,
+    due: active.filter((item) => (item.pay || "due") === "due").length,
+  };
+}
+
 export function clinicBoard(spec, dateKey, lang = "ar") {
   const bookings = bookingsFor(spec.id).filter((item) => item.dateKey === dateKey);
   const active = bookings.filter((item) => item.status !== "cancelled");
   const patients = patientsFor(spec.id);
+  const keys = weekKeys(dateKey);
+  const weekBookings = bookingsFor(spec.id).filter((item) => keys.includes(item.dateKey));
   return {
-    report: {
-      booked: active.length,
-      arrived: active.filter((item) => item.status === "arrived").length,
-      missed: bookings.filter((item) => item.status === "missed").length,
-      due: active.filter((item) => (item.pay || "due") === "due").length,
-    },
+    report: reportOf(bookings),
     waitlist: waitlistFor(spec.id).filter((item) => item.dateKey === dateKey).map((item) => ({
       ...item,
       serviceName: text(serviceById(spec, item.serviceId)?.name, lang) || item.serviceId,
@@ -686,7 +772,9 @@ export function clinicBoard(spec, dateKey, lang = "ar") {
       prices: settingsFor(spec.id).prices || {},
       photo: settingsFor(spec.id).photo || "",
       stops: settingsFor(spec.id).stops || [],
+      doctorShifts: settingsFor(spec.id).doctorShifts || {},
     },
+    week: { from: keys[0], to: keys[6], ...reportOf(weekBookings) },
   };
 }
 

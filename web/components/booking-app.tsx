@@ -5,7 +5,7 @@ import { ApiError, api, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
 import { egyptianMobile, whatsAppLink } from "@/lib/phone";
-import type { BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
+import type { Appointment, BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
 import { useLocale } from "@/components/locale";
 
 export function BookingApp() {
@@ -29,6 +29,11 @@ export function BookingApp() {
   const [waitMode, setWaitMode] = useState(false);
   const [board, setBoard] = useState<ClinicBoard | null>(null);
   const [deskInput, setDeskInput] = useState("");
+  const [repeatSeries, setRepeatSeries] = useState(false);
+  const [seriesCount, setSeriesCount] = useState(1);
+  const [patientQuery, setPatientQuery] = useState("");
+  const [patientHits, setPatientHits] = useState<{ phone: string; name: string; note: string }[]>([]);
+  const [receipt, setReceipt] = useState<Appointment | null>(null);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const specialtyId = spec?.id;
 
@@ -116,7 +121,9 @@ export function BookingApp() {
   }
 
   function closed(date: Date) {
-    return spec ? date.getDay() === spec.closedWeekday : false;
+    if (!spec) return false;
+    if (date.getDay() === spec.closedWeekday) return true;
+    return spec.doctors?.find((doctor) => doctor.id === doctorId)?.offWeekdays?.includes(date.getDay()) ?? false;
   }
 
   function report(caught: unknown) {
@@ -227,10 +234,11 @@ export function BookingApp() {
       const result = await api<BookingResult>(withLang(`/api/specialties/${spec.id}/bookings`, locale), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: dateKey, time, serviceId, doctorId, name, phone, lang: locale }),
+        body: JSON.stringify({ date: dateKey, time, serviceId, doctorId, name, phone, lang: locale, repeat: repeatSeries }),
       });
       setName(result.booking.name);
       setBookingId(result.booking.id);
+      setSeriesCount(result.count || 1);
       go("done");
     } catch (caught) {
       report(caught);
@@ -550,6 +558,12 @@ export function BookingApp() {
           <section className="grid w-full gap-6 lg:grid-cols-2">
             <div>
               <Heading title={waitMode ? t.waitlist : t.patientDetails} hint={waitMode ? t.joinWait : undefined} />
+              {service && (service.sessions || 0) > 1 && !waitMode ? (
+                <label className="mb-4 flex items-center gap-2 text-sm font-bold">
+                  <input type="checkbox" checked={repeatSeries} onChange={(event) => setRepeatSeries(event.target.checked)} />
+                  {t.repeatSessions}
+                </label>
+              ) : null}
               {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
               <label className="mb-4 block text-sm font-bold">
                 {t.name}
@@ -589,7 +603,7 @@ export function BookingApp() {
           <section className="grid w-full gap-6 lg:grid-cols-2">
             <div>
               <div className="mb-4 grid h-14 w-14 place-items-center bg-brand text-2xl font-bold text-white">✓</div>
-              <Heading title={t.booked} hint={t.bookedHint} />
+              <Heading title={t.booked} hint={seriesCount > 1 ? t.seriesBooked(seriesCount) : t.bookedHint} />
               <Summary labels={t} patient={name.trim()} service={service.name} when={whenLabel} />
             </div>
             <div className="border border-brand bg-brand/10 p-5 leading-8 whitespace-pre-wrap">
@@ -729,6 +743,7 @@ export function BookingApp() {
                               <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.missed}</button>
                               <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.cancelVisit}</button>
                               <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className="border border-brand px-2 py-1 text-xs font-bold text-brand">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
+                              <button type="button" onClick={() => setReceipt(visit)} className="border border-black px-2 py-1 text-xs font-bold">{t.receipt}</button>
                               {visit.status === "arrived" ? (
                                 <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className="border border-black px-2 py-1 text-xs font-bold">{t.followUp}</a>
                               ) : null}
@@ -753,6 +768,22 @@ export function BookingApp() {
                   <Stat value={String(board.report.missed)} label={t.reportMissed} />
                   <Stat value={String(board.report.due)} label={t.reportDue} />
                 </div>
+                {board.week ? (
+                  <p className="text-sm font-bold">{t.weekReport}: {board.week.booked} {t.dayCount} · {board.week.arrived} {t.reportArrived} · {board.week.missed} {t.reportMissed}</p>
+                ) : null}
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const q = new FormData(event.currentTarget).get("q");
+                  void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&code=${encodeURIComponent(deskCode())}&q=${encodeURIComponent(String(q || ""))}`)
+                    .then(setPatientHits)
+                    .catch(report);
+                }}>
+                  <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className="min-w-60 flex-1 border border-black/15 px-3 py-2" />
+                  <button type="submit" className="border border-black px-4 py-2 font-bold">{t.searchPatients}</button>
+                </form>
+                {patientHits.map((hit) => (
+                  <p key={hit.phone} className="border-b border-black/10 py-2">{hit.name} · <span className="font-latin" dir="ltr">{hit.phone}</span>{hit.note ? ` · ${hit.note}` : ""}</p>
+                ))}
                 <div>
                   <h3 className="mb-3 font-bold">{t.waitlist}</h3>
                   {board.waitlist.length ? board.waitlist.map((item) => (
@@ -779,7 +810,7 @@ export function BookingApp() {
                     </form>
                   ))}
                 </div>
-                <form key={`${board.settings.open}-${board.settings.close}-${board.settings.photo}-${board.patients.map((patient) => patient.note).join("|")}`} className="grid gap-3 border border-black/15 p-4" onSubmit={(event) => {
+                <form key={`${doctorId}-${board.settings.open}-${board.settings.close}-${board.settings.doctorShifts?.[doctorId]?.open || ""}-${(board.settings.doctorShifts?.[doctorId]?.offWeekdays || []).join(",")}`} className="grid gap-3 border border-black/15 p-4" onSubmit={(event) => {
                   event.preventDefault();
                   const form = new FormData(event.currentTarget);
                   const prices: Record<string, string> = {};
@@ -803,9 +834,27 @@ export function BookingApp() {
                       prices,
                       photo: form.get("photo"),
                       stops,
+                      doctorId,
+                      doctorOpen: form.get("doctorOpen"),
+                      doctorClose: form.get("doctorClose"),
+                      offWeekdays: form.getAll("off").map(Number),
                     }),
                   }).then((next) => { setSpec(next); return loadDay(dateKey); }).catch(report);
                 }}>
+                  <h3 className="font-bold">{t.doctorShift}</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input name="doctorOpen" defaultValue={board.settings.doctorShifts?.[doctorId]?.open || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
+                    <input name="doctorClose" defaultValue={board.settings.doctorShifts?.[doctorId]?.close || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-sm">
+                    <span className="font-bold">{t.doctorOff}</span>
+                    {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                      <label key={day} className="flex items-center gap-1">
+                        <input type="checkbox" name="off" value={day} defaultChecked={board.settings.doctorShifts?.[doctorId]?.offWeekdays?.includes(day)} />
+                        {weekdayByIndex(day, locale)}
+                      </label>
+                    ))}
+                  </div>
                   <h3 className="font-bold">{t.hours}</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <input name="open" defaultValue={board.settings.open} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
@@ -833,6 +882,17 @@ export function BookingApp() {
                   ) : null}
                   <button type="submit" className="justify-self-start bg-brand px-4 py-2 font-bold text-white">{t.saveClinic}</button>
                 </form>
+              </div>
+            ) : null}
+            {receipt ? (
+              <div className="no-print mt-6 max-w-md border border-black p-5">
+                <h3 className="text-xl font-bold">{t.receipt}</h3>
+                <p className="mt-3 font-bold">{receipt.name}</p>
+                <p>{receipt.serviceName}</p>
+                <p className="font-latin" dir="ltr">{receipt.price}</p>
+                <p>{dateKey} · {formatSlot(receipt.time, locale)}</p>
+                <p>{receipt.pay === "paid" ? t.payPaid : receipt.pay === "deposit" ? t.payDeposit : t.payDue}</p>
+                <button type="button" onClick={() => window.print()} className="mt-4 border border-black px-3 py-2 text-sm font-bold">{t.printDay}</button>
               </div>
             ) : null}
             <button type="button" onClick={() => void clearBookings().catch(report)} className="no-print mt-6 text-sm font-bold text-black/60">

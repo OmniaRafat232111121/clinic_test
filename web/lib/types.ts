@@ -26,7 +26,7 @@ export type Service = {
   price: string;
 };
 
-export type Doctor = { id: string; name: string };
+export type Doctor = { id: string; name: string; offWeekdays?: number[] };
 
 export type Specialty = {
   id: string;
@@ -54,6 +54,7 @@ export type Appointment = {
   status: VisitStatus;
   doctorId: string;
   pay: "due" | "deposit" | "paid";
+  price?: string;
   sessions: number;
   sessionsTotal: number;
 };
@@ -79,6 +80,7 @@ export type ReminderItem = {
 
 export type ClinicBoard = {
   report: { booked: number; arrived: number; missed: number; due: number };
+  week?: { from: string; to: string; booked: number; arrived: number; missed: number; due: number };
   waitlist: { id: string; name: string; phone: string; time: string; serviceName: string }[];
   patients: { phone: string; name: string; note: string; sessions: number; sessionsTotal: number }[];
   settings: {
@@ -89,6 +91,7 @@ export type ClinicBoard = {
     prices: Record<string, string>;
     photo: string;
     stops?: { id: string; date: string; place: string; area: string }[];
+    doctorShifts?: Record<string, { open: string; close: string; offWeekdays: number[] }>;
   };
 };
 
@@ -114,6 +117,7 @@ export type BookingResult = {
     status: "new";
   };
   reminder: string;
+  count?: number;
 };
 
 export type Screen =

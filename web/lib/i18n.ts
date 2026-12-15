@@ -51,6 +51,13 @@ export type Copy = {
   reportMissed: string;
   reportDue: string;
   saveClinic: string;
+  repeatSessions: string;
+  seriesBooked: (count: number) => string;
+  searchPatients: string;
+  weekReport: string;
+  receipt: string;
+  doctorShift: string;
+  doctorOff: string;
   off: string;
   patientDetails: string;
   name: string;
@@ -161,6 +168,13 @@ export const copy: Record<Locale, Copy> = {
     reportMissed: "ما حضرش",
     reportDue: "فلوس لسه",
     saveClinic: "احفظ إعدادات العيادة",
+    repeatSessions: "احجز باقي الجلسات نفس اليوم والساعة",
+    seriesBooked: (count) => `اتحجزت ${count} جلسات`,
+    searchPatients: "دور بالاسم أو الموبايل",
+    weekReport: "تقرير الأسبوع",
+    receipt: "إيصال",
+    doctorShift: "وردية الدكتور",
+    doctorOff: "أجازة الدكتور",
     off: "إجازة",
     patientDetails: "بيانات المريض",
     name: "الاسم",
@@ -284,6 +298,13 @@ export const copy: Record<Locale, Copy> = {
     reportMissed: "No-show",
     reportDue: "Unpaid",
     saveClinic: "Save clinic settings",
+    repeatSessions: "Book the rest of the sessions on the same day and time",
+    seriesBooked: (count) => `${count} sessions booked`,
+    searchPatients: "Search by name or mobile",
+    weekReport: "Week report",
+    receipt: "Receipt",
+    doctorShift: "Doctor shift",
+    doctorOff: "Doctor day off",
     off: "Closed",
     patientDetails: "Patient details",
     name: "Name",
