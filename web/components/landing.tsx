@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
 import type { Locale } from "@/lib/i18n";
 
@@ -9,19 +11,39 @@ const page = {
     title: "دير الحجز واليوم من مكان واحد",
     lead: "المريض يحجز من لينك عيادته. الدكتور يفتح جدول اليوم، يبعت تذكير واتساب، ويتابع الحضور والفلوس.",
     try: "جرّبي النظام",
+    menu: "القائمة",
+    close: "إغلاق",
+    navLabel: "أقسام الصفحة",
+    nav: [
+      { href: "#specialties", label: "التخصصات" },
+      { href: "#booking", label: "الحجز" },
+      { href: "#why", label: "ليه Clinova" },
+      { href: "#faq", label: "أسئلة" },
+    ],
     stats: [
-      ["4", "تخصصات في التجربة"],
+      ["3", "تخصصات في التجربة"],
       ["ساعة", "جدول اليوم صف صف"],
       ["ضغطة", "تذكير واتساب"],
-      ["مكان", "النزول يتغير كل يوم"],
+      ["إيصال", "لسه، عربون، أو مدفوع"],
     ],
-    audiencesTitle: "مين يستخدم ميعاد",
-    audiences: [
-      { title: "طبيب", body: "وردية وأجازة ومواعيد خاصة بيه، من غير ما تختلط بجدول زميله.", image: "/clinics/derma.jpg", alt: "غرفة كشف بسرير أبيض وكرسي أزرق" },
-      { title: "عيادة", body: "خدمات، أسعار، حضور، غياب، وإيصال الزيارة في نفس اليوم.", image: "/clinics/dental.jpg", alt: "كرسي أسنان في غرفة بيضاء" },
-      { title: "عيادة ميدانية", body: "المريض يختار مكان النزول واليوم الأول، وبعدين الخدمة والساعة.", image: "/clinics/field.jpg", alt: "خيمة زرقاء وطاولة في مكان مفتوح" },
+    clinicsTitle: "التخصصات",
+    clinicsLead: "اختاري التخصص. الصفحة اللي هتتفتح هي لينك المريض: عيادته بس، من غير باقي القائمة.",
+    patientBooking: "حجز المريض",
+    clinics: [
+      { id: "derma", name: "جلدية", alt: "غرفة كشف جلدية" },
+      { id: "dental", name: "أسنان", alt: "غرفة أسنان" },
+      { id: "physio", name: "علاج طبيعي", alt: "سرير علاج طبيعي ومناشف زرقاء" },
     ],
-    whyTitle: "ليه ميعاد",
+    flowTitle: "المريض يعدّي على إيه",
+    flowLead: "يفتح لينك عيادته، يختار الخدمة والساعة، ويسيب اسمه. العيادة تكمل اليوم من الجدول.",
+    flow: [
+      ["عيادته بس", "اللينك يفتح تخصص واحد. باقي التخصصات مش ظاهرة."],
+      ["الخدمة والساعة", "كشف أو متابعة أو باقة، على ساعة فاضية."],
+      ["الاسم والموبايل", "الحجز يتسجل. لو الساعة اتاخدت، يسيب اسمه في الانتظار."],
+      ["يوم العيادة", "حضور، تذكير واتساب، الدفع، والإيصال."],
+    ],
+    whyTitle: "ليه Clinova",
+    whyLead: "الحاجات اللي بتتكرر كل يوم، في نفس الصفحة اللي المريض حجز منها.",
     why: [
       ["لينك للمريض", "يشوف عيادته بس، مش قائمة كل التخصصات."],
       ["جدول الساعة", "كل ساعة: فاضي، محجوز، أو مقفول."],
@@ -30,56 +52,59 @@ const page = {
       ["فلوس الزيارة", "لسه، عربون، أو مدفوع، ومعاهم إيصال."],
       ["عربي وإنجليزي", "الصفحة والجدول يتقلبوا من غير ما الحجز يتغير."],
     ],
-    stepsTitle: "تبدئي إزاي",
-    steps: [
-      ["افتحي التجربة", "اختاري التخصص وشوفي الخدمات والمواعيد."],
-      ["انسخي لينك المريض", "اللينك ده هو اللي يتبعت للمريض."],
-      ["تابعي اليوم", "من الجدول: حضور، تذكير، وملاحظة."],
+    faqTitle: "أسئلة قبل التجربة",
+    faqLead: "اللي بيتسأل قبل ما العيادة تبدأ تستخدم اللينك.",
+    faq: [
+      { q: "المريض يشوف كل التخصصات؟", a: "لا. لينك العيادة يفتح تخصصه بس. قائمة كل التخصصات للتجربة من هنا." },
+      { q: "مين يبعت رسالة الواتساب؟", a: "Clinova يجهز الرسالة ويفتح واتساب. الدكتور هو اللي يبعتها." },
+      { q: "ينفع أكتر من دكتور في نفس الساعة؟", a: "أيوه. الساعة ممكن تبقى محجوزة عند دكتور وفاضية عند دكتور تاني." },
+      { q: "لو الساعة خلصت؟", a: "المريض يسيب اسمه وموبايله على قائمة الانتظار." },
+      { q: "ده ملف طبي كامل؟", a: "لا. اسم، موبايل، آخر زيارة، وملاحظة واحدة. مش سجل مرضى كامل." },
     ],
-    workTitle: "اللي العيادة بتعمله كل يوم",
-    work: [
-      ["الحجوزات", "خدمة، ساعة، ودكتور. وباقة الجلسات تتحجز على نفس اليوم كل أسبوع."],
-      ["جدول اليوم", "الحضور والغياب وقفل ساعة واحدة."],
-      ["ملف خفيف", "اسم، موبايل، آخر زيارة، وملاحظة واحدة."],
-      ["واتساب", "تذكير قبل الميعاد ومتابعة بعده. الرسالة تتفتح والدكتور يبعتها."],
-      ["الإيصال", "الخدمة والمبلغ وحالة الدفع."],
-      ["تقرير الأسبوع", "الحجوزات، اللي حضروا، واللي ما حضرش."],
-    ],
-    note: "الأسعار والأسماء في التجربة أمثلة. كل عيادة تحط أسعارها. ميعاد مش ملف طبي كامل.",
+    ctaTitle: "ابدئي من التخصص، وكمّلي من الجدول",
+    ctaLead: "لينك المريض للحجز. التجربة الكاملة عشان تنسخي اللينك وتتابعي اليوم.",
+    note: "الأسعار والأسماء في التجربة أمثلة. كل عيادة تحط أسعارها. Clinova مش ملف طبي كامل.",
     schedule: "جدول اليوم",
     heroAlt: "غرفة كشف جلدية بسرير أبيض وكرسي أزرق",
-    clinicsTitle: "التخصصات",
-    clinics: [
-      { id: "derma", name: "جلدية", alt: "غرفة كشف جلدية" },
-      { id: "dental", name: "أسنان", alt: "غرفة أسنان" },
-      { id: "physio", name: "علاج طبيعي", alt: "سرير علاج طبيعي ومناشف زرقاء" },
-      { id: "field", name: "ميداني", alt: "خيمة عيادة ميدانية" },
-    ],
-    stopsTitle: "أماكن النزول",
-    stops: [
-      { id: "maadi", name: "المعادي", alt: "فناء مدرسة بمظلة زرقاء" },
-      { id: "nasr", name: "مدينة نصر", alt: "ملعب وطاولة تحت مظلة زرقاء" },
-      { id: "helwan", name: "حلوان", alt: "باب أزرق مفتوح في مبنى فاتح" },
-    ],
   },
   en: {
     kicker: "Clinic management",
     title: "Run the booking and the day in one place",
     lead: "The patient books from their clinic link. The doctor opens the day, sends a WhatsApp reminder, and follows arrivals and payment.",
     try: "Try the system",
+    menu: "Menu",
+    close: "Close",
+    navLabel: "On this page",
+    nav: [
+      { href: "#specialties", label: "Specialties" },
+      { href: "#booking", label: "Booking" },
+      { href: "#why", label: "Why Clinova" },
+      { href: "#faq", label: "Questions" },
+    ],
     stats: [
-      ["4", "Specialties in the demo"],
+      ["3", "Specialties in the demo"],
       ["Hour", "The day, one row at a time"],
       ["Tap", "WhatsApp reminder"],
-      ["Place", "The field stop changes by day"],
+      ["Receipt", "Unpaid, deposit, or paid"],
     ],
-    audiencesTitle: "Who uses Meead",
-    audiences: [
-      { title: "A doctor", body: "Their own shift, day off, and appointments, separate from a colleague.", image: "/clinics/derma.jpg", alt: "A treatment room with a white bed and a blue chair" },
-      { title: "A clinic", body: "Services, prices, arrivals, no-shows, and a visit receipt on the same day.", image: "/clinics/dental.jpg", alt: "A dental chair in a white room" },
-      { title: "A field clinic", body: "The patient picks the place and the day first, then the service and time.", image: "/clinics/field.jpg", alt: "A blue canopy and a table in an open place" },
+    clinicsTitle: "Specialties",
+    clinicsLead: "Pick a specialty. The page that opens is the patient link: their clinic only, without the rest of the list.",
+    patientBooking: "Patient booking",
+    clinics: [
+      { id: "derma", name: "Dermatology", alt: "A dermatology room" },
+      { id: "dental", name: "Dental", alt: "A dental room" },
+      { id: "physio", name: "Physiotherapy", alt: "A physiotherapy bed with blue towels" },
     ],
-    whyTitle: "Why Meead",
+    flowTitle: "What the patient goes through",
+    flowLead: "They open their clinic link, pick a service and an hour, and leave a name. The clinic finishes the day from the schedule.",
+    flow: [
+      ["Their clinic only", "The link opens one specialty. The others stay hidden."],
+      ["Service and hour", "A visit, a follow-up, or a package, on an open hour."],
+      ["Name and mobile", "The booking is saved. If the hour is taken, they leave a name on the waitlist."],
+      ["The clinic’s day", "Arrival, a WhatsApp reminder, payment, and the receipt."],
+    ],
+    whyTitle: "Why Clinova",
+    whyLead: "The things that repeat every day, on the same page the patient booked from.",
     why: [
       ["A patient link", "They only see their clinic, not every specialty."],
       ["An hourly schedule", "Each hour is open, booked, or blocked."],
@@ -88,59 +113,49 @@ const page = {
       ["Visit payment", "Unpaid, deposit, or paid, with a receipt."],
       ["Arabic and English", "The page and the schedule switch without changing the booking."],
     ],
-    stepsTitle: "How to start",
-    steps: [
-      ["Open the demo", "Pick a specialty and see its services and times."],
-      ["Copy the patient link", "That link is what the patient receives."],
-      ["Run the day", "From the schedule: arrival, a reminder, and a note."],
+    faqTitle: "Questions before you try it",
+    faqLead: "What clinics ask before they start sending the link.",
+    faq: [
+      { q: "Does the patient see every specialty?", a: "No. A clinic link opens that specialty only. The full list is the demo from this page." },
+      { q: "Who sends the WhatsApp message?", a: "Clinova prepares the message and opens WhatsApp. The doctor sends it." },
+      { q: "Can more than one doctor use the same hour?", a: "Yes. An hour can be booked for one doctor and open for another." },
+      { q: "What if the hour is full?", a: "The patient leaves their name and mobile on the waitlist." },
+      { q: "Is this a full medical record?", a: "No. A name, a mobile, the last visit, and one note. Not a full patient record." },
     ],
-    workTitle: "What the clinic does every day",
-    work: [
-      ["Bookings", "A service, a time, and a doctor. A session package books the same weekday each week."],
-      ["Today’s schedule", "Arrivals, no-shows, and blocking a single hour."],
-      ["A short file", "Name, mobile, last visit, and one note."],
-      ["WhatsApp", "A reminder before the visit and a follow-up after. The message opens and the clinic sends it."],
-      ["The receipt", "The service, the amount, and the payment status."],
-      ["The week report", "Bookings, arrivals, and no-shows."],
-    ],
-    note: "Prices and names in the demo are samples. Each clinic sets its own prices. Meead is not a full medical record.",
+    ctaTitle: "Start from a specialty, then run the day",
+    ctaLead: "The patient link is for booking. The full demo is for copying that link and following the day.",
+    note: "Prices and names in the demo are samples. Each clinic sets its own prices. Clinova is not a full medical record.",
     schedule: "Today’s schedule",
     heroAlt: "A dermatology room with a white bed and a blue chair",
-    clinicsTitle: "Specialties",
-    clinics: [
-      { id: "derma", name: "Dermatology", alt: "A dermatology room" },
-      { id: "dental", name: "Dental", alt: "A dental room" },
-      { id: "physio", name: "Physiotherapy", alt: "A physiotherapy bed with blue towels" },
-      { id: "field", name: "Field", alt: "A field clinic canopy" },
-    ],
-    stopsTitle: "Field stops",
-    stops: [
-      { id: "maadi", name: "Maadi", alt: "A school yard with a blue canopy" },
-      { id: "nasr", name: "Nasr City", alt: "A court and a table under a blue canopy" },
-      { id: "helwan", name: "Helwan", alt: "An open blue door on a light building" },
-    ],
   },
 } as const satisfies Record<Locale, {
   kicker: string;
   title: string;
   lead: string;
   try: string;
+  menu: string;
+  close: string;
+  navLabel: string;
+  nav: readonly { href: string; label: string }[];
   stats: readonly (readonly [string, string])[];
-  audiencesTitle: string;
-  audiences: readonly { title: string; body: string; image: string; alt: string }[];
+  clinicsTitle: string;
+  clinicsLead: string;
+  patientBooking: string;
+  clinics: readonly { id: string; name: string; alt: string }[];
+  flowTitle: string;
+  flowLead: string;
+  flow: readonly (readonly [string, string])[];
   whyTitle: string;
+  whyLead: string;
   why: readonly (readonly [string, string])[];
-  stepsTitle: string;
-  steps: readonly (readonly [string, string])[];
-  workTitle: string;
-  work: readonly (readonly [string, string])[];
+  faqTitle: string;
+  faqLead: string;
+  faq: readonly { q: string; a: string }[];
+  ctaTitle: string;
+  ctaLead: string;
   note: string;
   schedule: string;
   heroAlt: string;
-  clinicsTitle: string;
-  clinics: readonly { id: string; name: string; alt: string }[];
-  stopsTitle: string;
-  stops: readonly { id: string; name: string; alt: string }[];
 }>;
 
 const mock = {
@@ -159,44 +174,88 @@ const mock = {
 export function Landing() {
   const { locale, setLocale } = useLocale();
   const copy = page[locale];
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  function closeMenu() {
+    setMenuOpen(false);
+  }
 
   return (
-    <div className="min-h-screen bg-white text-black">
+    <div className="min-h-screen overflow-x-clip bg-white text-black">
       <div className="h-1 w-full bg-brand" />
-      <header className="sticky top-0 z-20 flex w-full flex-wrap items-center justify-between gap-4 border-b border-black/10 bg-white/95 px-6 py-4 backdrop-blur lg:px-10">
-        <a href="/" className="text-3xl font-bold tracking-tight">ميعاد</a>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex border border-black">
-            <button type="button" onClick={() => setLocale("ar")} className={`px-3 py-2 text-sm font-bold ${locale === "ar" ? "bg-black text-white" : "bg-white"}`}>عربي</button>
-            <button type="button" onClick={() => setLocale("en")} className={`px-3 py-2 text-sm font-bold ${locale === "en" ? "bg-black text-white" : "bg-white"}`}>EN</button>
+      <header className="sticky top-0 z-20 border-b border-black/10 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <a href="/" className="text-xl sm:text-2xl"><Logo /></a>
+          <nav aria-label={copy.navLabel} className="hidden items-center gap-5 lg:flex">
+            {copy.nav.map((item) => (
+              <a key={item.href} href={item.href} className="text-sm font-bold text-black/70 transition hover:text-black">
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex border border-black">
+              <button type="button" onClick={() => setLocale("ar")} className={`px-2 py-2 text-sm font-bold sm:px-3 ${locale === "ar" ? "bg-black text-white" : "bg-white"}`}>عربي</button>
+              <button type="button" onClick={() => setLocale("en")} className={`px-2 py-2 text-sm font-bold sm:px-3 ${locale === "en" ? "bg-black text-white" : "bg-white"}`}>EN</button>
+            </div>
+            <a href="/clinics" className="hidden bg-brand px-3 py-2 text-sm font-bold text-white transition hover:bg-brand-dark sm:inline-flex sm:px-5 sm:py-3 sm:text-base">{copy.try}</a>
+            <button
+              type="button"
+              className="grid h-10 w-10 place-items-center border border-black lg:hidden"
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? copy.close : copy.menu}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span className="flex w-4 flex-col gap-1" aria-hidden="true">
+                <span className={`h-0.5 bg-black transition ${menuOpen ? "translate-y-1.5 rotate-45" : ""}`} />
+                <span className={`h-0.5 bg-black transition ${menuOpen ? "opacity-0" : ""}`} />
+                <span className={`h-0.5 bg-black transition ${menuOpen ? "-translate-y-1.5 -rotate-45" : ""}`} />
+              </span>
+            </button>
           </div>
-          <a href="/clinics" className="bg-brand px-5 py-3 font-bold text-white">{copy.try}</a>
         </div>
+        {menuOpen ? (
+          <nav aria-label={copy.navLabel} className="border-t border-black/10 px-4 py-2 lg:hidden">
+            {copy.nav.map((item) => (
+              <a key={item.href} href={item.href} onClick={closeMenu} className="block border-b border-black/10 py-3 text-base font-bold last:border-b-0">
+                {item.label}
+              </a>
+            ))}
+            <a href="/clinics" onClick={closeMenu} className="mt-3 mb-2 block bg-brand px-4 py-3 text-center font-bold text-white">
+              {copy.try}
+            </a>
+          </nav>
+        ) : null}
       </header>
-      <main>
-        <section className="grid lg:min-h-[680px] lg:grid-cols-2">
-          <div className="order-2 flex min-w-0 flex-col justify-center px-6 py-12 lg:order-1 lg:px-14 lg:py-16">
-            <p className="font-bold text-brand">{copy.kicker}</p>
-            <h1 className="mt-4 max-w-xl text-4xl font-bold leading-[1.15] lg:text-6xl">{copy.title}</h1>
-            <p className="mt-6 max-w-xl text-lg leading-8 text-black/70">{copy.lead}</p>
-            <a href="/clinics" className="mt-8 inline-flex w-fit bg-brand px-6 py-3 font-bold text-white">{copy.try}</a>
+      <main className="min-w-0">
+        <section className="grid lg:grid-cols-2">
+          <div className="order-2 flex min-w-0 flex-col justify-center px-6 py-8 lg:order-1 lg:px-10 lg:py-10">
+            <div className="w-full max-w-xl lg:ms-auto">
+              <p className="text-sm font-bold tracking-wide text-brand">{copy.kicker}</p>
+              <h1 className="mt-2 max-w-full text-4xl font-bold leading-[1.15] lg:text-5xl">{copy.title}</h1>
+              <p className="mt-4 max-w-full text-lg leading-7 text-black/70">{copy.lead}</p>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <a href="/clinics" className="inline-flex bg-brand px-6 py-3 font-bold text-white transition hover:bg-brand-dark">{copy.try}</a>
+                <a href="#specialties" className="inline-flex border border-black px-6 py-3 font-bold transition hover:bg-black hover:text-white">{copy.clinicsTitle}</a>
+              </div>
+            </div>
           </div>
-          <div className="relative order-1 min-h-[620px] lg:order-2 lg:min-h-full">
+          <div className="relative order-1 min-h-[300px] min-w-0 overflow-hidden lg:order-2 lg:min-h-[420px]">
             <img src="/clinics/derma.jpg" alt={copy.heroAlt} className="absolute inset-0 h-full w-full object-cover" />
-            <div className="absolute inset-x-4 bottom-4 overflow-hidden border border-black/10 bg-white shadow-lg lg:inset-x-8">
+            <div className="absolute inset-x-4 bottom-4 overflow-hidden border border-black/10 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.18)] sm:inset-x-8">
               <div className="flex items-center justify-between border-b border-black/10 px-4 py-3">
-                <strong>ميعاد</strong>
+                <Logo className="text-base" />
                 <span className="text-sm font-bold text-brand">{copy.schedule}</span>
               </div>
-              <table className="w-full text-start text-sm">
+              <table className="w-full table-fixed text-start text-sm">
                 <tbody>
                   {mock[locale].map((row) => (
                     <tr key={row[0]} className="border-b border-black/10 last:border-b-0">
-                      <td className="px-4 py-3 font-bold">{row[0]}</td>
-                      <td className="px-4 py-3">{row[1]}</td>
-                      <td className="hidden px-4 py-3 sm:table-cell">{row[2]}</td>
-                      <td className="px-4 py-3">
-                        <span className={row[3] === "فاضي" || row[3] === "Open" ? "text-xs font-bold text-black/50" : "bg-brand px-2 py-1 text-xs font-bold text-white"}>{row[3]}</span>
+                      <td className="w-[28%] px-3 py-3 font-bold whitespace-nowrap sm:px-4">{row[0]}</td>
+                      <td className="truncate px-3 py-3 sm:px-4">{row[1]}</td>
+                      <td className="hidden truncate px-4 py-3 sm:table-cell">{row[2]}</td>
+                      <td className="w-[22%] px-3 py-3 sm:px-4">
+                        <span className={row[3] === "فاضي" || row[3] === "Open" ? "text-xs font-bold text-black/45" : "bg-brand px-2 py-1 text-xs font-bold text-white"}>{row[3]}</span>
                       </td>
                     </tr>
                   ))}
@@ -206,98 +265,119 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="grid bg-brand text-white sm:grid-cols-2 lg:grid-cols-4">
-          {copy.stats.map(([value, label]) => (
-            <div key={label} className="min-w-0 px-6 py-8 lg:px-10">
-              <p className="text-4xl font-bold">{value}</p>
-              <p className="mt-2 leading-7 text-white/90">{label}</p>
+        <section className="bg-brand text-white">
+          <div className="mx-auto grid w-full max-w-6xl gap-px bg-white/25 sm:grid-cols-2 lg:grid-cols-4">
+            {copy.stats.map(([value, label]) => (
+              <div key={label} className="min-w-0 bg-brand px-6 py-5">
+                <p className="text-4xl font-bold leading-none">{value}</p>
+                <p className="mt-3 leading-7 text-white/90">{label}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="specialties" className="scroll-mt-16 px-6 py-10">
+          <div className="mx-auto w-full max-w-6xl">
+            <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.clinicsTitle}</h2>
+            <p className="mt-2 max-w-2xl leading-7 text-black/70">{copy.clinicsLead}</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              {copy.clinics.map((clinic) => (
+                <a key={clinic.id} href={`/clinics/${clinic.id}`} className="group relative block min-w-0 overflow-hidden border border-black/10 transition hover:border-brand">
+                  <img src={`/clinics/${clinic.id}.jpg`} alt={clinic.alt} className="aspect-[3/4] w-full object-cover transition duration-500 group-hover:scale-105" />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/80 px-4 py-4 text-white">
+                    <span className="block text-lg font-bold">{clinic.name}</span>
+                    <span className="mt-1 block text-sm font-bold text-brand">{copy.patientBooking}</span>
+                  </span>
+                </a>
+              ))}
             </div>
-          ))}
-        </section>
-
-        <section className="px-6 py-16 lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.clinicsTitle}</h2>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {copy.clinics.map((clinic) => (
-              <a key={clinic.id} href={`/?clinic=${clinic.id}`} className="group relative block min-w-0 overflow-hidden">
-                <img src={`/clinics/${clinic.id}.jpg`} alt={clinic.alt} className="aspect-[4/5] w-full object-cover transition duration-500 group-hover:scale-105" />
-                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-16 text-xl font-bold text-white">{clinic.name}</span>
-              </a>
-            ))}
           </div>
         </section>
 
-        <section className="bg-[#f6f8fb] px-6 py-16 lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.audiencesTitle}</h2>
-          <div className="mt-8 grid gap-4 lg:grid-cols-3">
-            {copy.audiences.map((item) => (
-              <article key={item.title} className="min-w-0 overflow-hidden bg-white">
-                <img src={item.image} alt={item.alt} className="aspect-[16/10] w-full object-cover" />
-                <div className="p-6">
-                  <h3 className="text-2xl font-bold">{item.title}</h3>
-                  <p className="mt-3 leading-8 text-black/70">{item.body}</p>
-                </div>
-              </article>
-            ))}
+        <section id="booking" className="scroll-mt-16 bg-[#f4f7fb] px-6 py-10">
+          <div className="mx-auto w-full max-w-6xl">
+            <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.flowTitle}</h2>
+            <p className="mt-2 max-w-2xl leading-7 text-black/70">{copy.flowLead}</p>
+            <ol className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+              {copy.flow.map(([title, body], index) => (
+                <li key={title} className="min-w-0 border border-black/10 border-t-4 border-t-brand bg-white p-6">
+                  <p className="text-sm font-bold text-brand">0{index + 1}</p>
+                  <h3 className="mt-3 text-xl font-bold">{title}</h3>
+                  <p className="mt-3 leading-8 text-black/70">{body}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
-        <section className="bg-black px-6 py-16 text-white lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.whyTitle}</h2>
-          <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {copy.why.map(([title, body], index) => (
-              <article key={title} className="min-w-0 border-t border-white/15 pt-5">
-                <p className="text-sm font-bold text-brand">0{index + 1}</p>
-                <h3 className="mt-2 text-xl font-bold">{title}</h3>
-                <p className="mt-2 leading-8 text-white/75">{body}</p>
-              </article>
-            ))}
+        <section id="why" className="scroll-mt-16 bg-[#f6f4ff] px-6 py-10">
+          <div className="mx-auto grid w-full max-w-6xl gap-6 lg:grid-cols-[minmax(0,280px)_1fr] lg:items-start">
+            <div>
+              <p className="text-sm font-bold text-brand">{copy.kicker}</p>
+              <h2 className="mt-2 text-3xl font-bold tracking-tight lg:text-4xl">{copy.whyTitle}</h2>
+              <p className="mt-3 leading-7 text-black/70">{copy.whyLead}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {copy.why.map(([title, body], index) => (
+                <article key={title} className="flex min-w-0 gap-4 border border-black/10 bg-white p-4">
+                  <p className="grid h-10 w-10 shrink-0 place-items-center bg-brand text-sm font-bold text-white">0{index + 1}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-bold">{title}</h3>
+                    <p className="mt-1 leading-7 text-black/70">{body}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 
-        <section className="px-6 py-16 lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.stepsTitle}</h2>
-          <div className="mt-8 grid gap-8 lg:grid-cols-3">
-            {copy.steps.map(([title, body], index) => (
-              <article key={title} className="min-w-0">
-                <p className="text-5xl font-bold text-brand/30">0{index + 1}</p>
-                <h3 className="mt-3 text-xl font-bold">{title}</h3>
-                <p className="mt-3 leading-8 text-black/70">{body}</p>
-              </article>
-            ))}
+        <section id="faq" className="scroll-mt-16 px-6 py-10">
+          <div className="mx-auto w-full max-w-3xl">
+            <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.faqTitle}</h2>
+            <p className="mt-2 leading-7 text-black/70">{copy.faqLead}</p>
+            <div className="mt-5 border-t border-black/10 bg-white px-5">
+              {copy.faq.map((item) => (
+                <details key={item.q} className="group border-b border-black/10">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-bold [&::-webkit-details-marker]:hidden">
+                    {item.q}
+                    <span className="text-2xl leading-none font-bold text-brand transition group-open:rotate-45" aria-hidden="true">+</span>
+                  </summary>
+                  <p className="pb-5 leading-8 text-black/70">{item.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 
-        <section className="px-6 pb-16 lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.stopsTitle}</h2>
-          <div className="mt-8 grid gap-3 lg:grid-cols-3">
-            {copy.stops.map((stop) => (
-              <a key={stop.id} href="/?clinic=field" className="group relative block min-w-0 overflow-hidden">
-                <img src={`/clinics/${stop.id}.jpg`} alt={stop.alt} className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-105" />
-                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-14 text-xl font-bold text-white">{stop.name}</span>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        <section className="border-t border-black/10 px-6 py-16 lg:px-10">
-          <h2 className="text-3xl font-bold">{copy.workTitle}</h2>
-          <div className="mt-8 grid gap-px bg-black/10 sm:grid-cols-2 lg:grid-cols-3">
-            {copy.work.map(([title, body]) => (
-              <article key={title} className="min-w-0 bg-white p-6">
-                <h3 className="text-xl font-bold">{title}</h3>
-                <p className="mt-3 leading-8 text-black/70">{body}</p>
-              </article>
-            ))}
+        <section id="start" className="bg-brand px-6 py-10 text-white">
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-5 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.ctaTitle}</h2>
+              <p className="mt-2 text-lg leading-7 text-white/90">{copy.ctaLead}</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <a href="/clinics" className="bg-black px-6 py-3 font-bold text-white transition hover:bg-white hover:text-black">{copy.try}</a>
+              <a href="#specialties" className="border border-white px-6 py-3 font-bold transition hover:bg-white hover:text-black">{copy.clinicsTitle}</a>
+            </div>
           </div>
         </section>
       </main>
-      <footer className="flex flex-wrap items-center justify-between gap-4 bg-black px-6 py-8 text-white lg:px-10">
-        <div>
-          <p className="text-2xl font-bold">ميعاد</p>
-          <p className="mt-2 max-w-xl text-sm leading-7 text-white/70">{copy.note}</p>
+      <footer className="bg-black text-white">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-6 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <Logo light className="text-2xl" />
+            <p className="mt-2 max-w-xl text-sm leading-7 text-white/70">{copy.note}</p>
+          </div>
+          <div className="flex flex-col items-start gap-5">
+            <nav aria-label={copy.navLabel} className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold">
+              {copy.nav.map((item) => (
+                <a key={item.href} href={item.href} className="text-white/80 transition hover:text-white">{item.label}</a>
+              ))}
+            </nav>
+              <a href="/clinics" className="bg-brand px-5 py-3 font-bold text-white transition hover:bg-brand-dark">{copy.try}</a>
+              <a href="/admin" className="text-sm font-bold text-white/80 transition hover:text-white">{locale === "ar" ? "لوحة الأدمن" : "Admin panel"}</a>
+          </div>
         </div>
-        <a href="/clinics" className="bg-brand px-5 py-3 font-bold text-white">{copy.try}</a>
       </footer>
     </div>
   );

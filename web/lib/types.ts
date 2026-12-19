@@ -14,7 +14,6 @@ export type SpecialtyListItem = {
   blurb: string;
   area: string;
   serviceCount: number;
-  deskCode: string;
 };
 
 export type Service = {
@@ -26,7 +25,7 @@ export type Service = {
   price: string;
 };
 
-export type Doctor = { id: string; name: string; offWeekdays?: number[] };
+export type Doctor = { id: string; name: string; visible?: boolean; offWeekdays?: number[] };
 
 export type Specialty = {
   id: string;
@@ -92,6 +91,10 @@ export type ClinicBoard = {
     photo: string;
     stops?: { id: string; date: string; place: string; area: string }[];
     doctorShifts?: Record<string, { open: string; close: string; offWeekdays: number[] }>;
+    doctors?: { id: string; nameAr: string; nameEn: string; visible?: boolean }[];
+    showSeeds?: boolean;
+    slots?: string[];
+    hiddenSlots?: string[];
   };
 };
 

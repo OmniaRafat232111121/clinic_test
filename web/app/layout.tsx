@@ -16,14 +16,14 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "ميعاد",
+  title: "Clinova",
   description: "حجز مواعيد للعيادات الصغيرة: لينك للمريض، جدول اليوم، وتذكير واتساب",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ar" dir="rtl" className={`${cairo.variable} ${inter.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen bg-white text-black antialiased">
+      <body className="min-h-screen overflow-x-clip bg-white text-black antialiased">
         <LocaleProvider>{children}</LocaleProvider>
       </body>
     </html>

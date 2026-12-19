@@ -36,6 +36,7 @@ export type Copy = {
   free: string;
   blocked: string;
   doctor: string;
+  areaLabel: string;
   waitlist: string;
   joinWait: string;
   payDue: string;
@@ -45,6 +46,14 @@ export type Copy = {
   note: string;
   saveNote: string;
   hours: string;
+  openTime: string;
+  closeTime: string;
+  slotStep: string;
+  closedDay: string;
+  pricesTitle: string;
+  photoLabel: string;
+  settingsHint: string;
+  settingsSaved: string;
   printDay: string;
   followUp: string;
   reportArrived: string;
@@ -83,11 +92,19 @@ export type Copy = {
   specialtiesNav: string;
   patientLink: string;
   linkCopied: string;
-  deskCode: (code: string) => string;
   deskTitle: string;
   deskHint: string;
   deskAction: string;
   reminders: string;
+  staffPatients: string;
+  staffReport: string;
+  staffSettings: string;
+  staffAdmin: string;
+  adminTitle: string;
+  adminPick: string;
+  adminOpen: string;
+  shownSlots: string;
+  doctorVisible: string;
   reminderDue: string;
   reminderLater: string;
   dayBefore: string;
@@ -109,6 +126,26 @@ export type Copy = {
   copied: string;
   copyReminder: string;
   newFromPatient: string;
+  newBooking: string;
+  actions: string;
+  noReminders: string;
+  noPatients: string;
+  dueReminders: (count: number) => string;
+  dayAppointments: string;
+  openSlots: string;
+  noDayAppointments: string;
+  adminHint: string;
+  doctorsTitle: string;
+  doctorNameAr: string;
+  doctorNameEn: string;
+  addDoctor: string;
+  removeDoctor: string;
+  showSeeds: string;
+  saveAdmin: string;
+  adminSaved: string;
+  addAppointment: string;
+  editAppointment: string;
+  saveAppointment: string;
   servicesCount: (count: number) => string;
   minutes: (count: number) => string;
   eyebrow: (label: string, area: string) => string;
@@ -118,8 +155,8 @@ export type Copy = {
 
 export const copy: Record<Locale, Copy> = {
   ar: {
-    metaTitle: "ميعاد",
-    brand: "ميعاد",
+    metaTitle: "Clinova",
+    brand: "Clinova",
     landingKicker: "للعيادات الصغيرة",
     landingTitle: "المريض يحجز. الدكتور يشوف يومه.",
     landingLead: "كل عيادة ليها لينك. المريض يختار الخدمة والساعة، والدكتور يفتح جدول اليوم ويبعت تذكير واتساب بضغطة.",
@@ -153,6 +190,7 @@ export const copy: Record<Locale, Copy> = {
     free: "فاضي",
     blocked: "مقفول",
     doctor: "الدكتور",
+    areaLabel: "المنطقة",
     waitlist: "قائمة الانتظار",
     joinWait: "احجزني لو الساعة فضيت",
     payDue: "لسه",
@@ -162,6 +200,14 @@ export const copy: Record<Locale, Copy> = {
     note: "ملاحظة",
     saveNote: "احفظ الملاحظة",
     hours: "مواعيد الشغل",
+    openTime: "من الساعة",
+    closeTime: "لحد الساعة",
+    slotStep: "مدة الساعة بالدقايق",
+    closedDay: "يوم الإجازة",
+    pricesTitle: "أسعار الخدمات",
+    photoLabel: "صورة العيادة",
+    settingsHint: "الوردية بتتغير حسب الدكتور المختار. باقي الإعدادات للعيادة كلها.",
+    settingsSaved: "الإعدادات اتحفظت",
     printDay: "اطبع جدول اليوم",
     followUp: "رسالة متابعة",
     reportArrived: "حضروا",
@@ -200,11 +246,19 @@ export const copy: Record<Locale, Copy> = {
     specialtiesNav: "التخصصات",
     patientLink: "نسخ رابط المريض",
     linkCopied: "الرابط اتنسخ",
-    deskCode: (code) => `كود العيادة ${code}`,
     deskTitle: "دخول العيادة",
     deskHint: "الكود ده للدكتور بس. الجدول وأرقام المرضى ما يتفتحوش من غيره.",
     deskAction: "ادخل الجدول",
     reminders: "تذكيرات واتساب",
+    staffPatients: "المرضى",
+    staffReport: "التقرير",
+    staffSettings: "الإعدادات",
+    staffAdmin: "أدمن",
+    adminTitle: "لوحة الأدمن",
+    adminPick: "اختاري العيادة اللي هتتحكمي في دكاترتها ومواعيدها.",
+    adminOpen: "افتح اللوحة",
+    shownSlots: "الساعات اللي هتظهر للحجز",
+    doctorVisible: "ظاهر في الحجز",
     reminderDue: "ابعت دلوقتي",
     reminderLater: "لسه بدري",
     dayBefore: "قبلها بيوم",
@@ -226,6 +280,26 @@ export const copy: Record<Locale, Copy> = {
     copied: "اتنسخت",
     copyReminder: "نسخ رسالة التذكير",
     newFromPatient: "حجز جديد من نظرة المريض",
+    newBooking: "حجز جديد",
+    actions: "إجراءات",
+    noReminders: "مفيش تذكيرات مستنية دلوقتي.",
+    noPatients: "لسه مفيش مرضى في السجل.",
+    dueReminders: (count) => `${count} جاهزين للإرسال`,
+    dayAppointments: "مواعيد اليوم",
+    openSlots: "الساعات الفاضية",
+    noDayAppointments: "مفيش مواعيد محجوزة في اليوم ده.",
+    adminHint: "من هنا بتتحكمي في الدكاترة والمواعيد اللي هتظهر في العيادة والجدول.",
+    doctorsTitle: "الدكاترة",
+    doctorNameAr: "الاسم بالعربي",
+    doctorNameEn: "الاسم بالإنجليزي",
+    addDoctor: "ضيفي دكتور",
+    removeDoctor: "شيل",
+    showSeeds: "اظهر مواعيد النموذج التجريبية",
+    saveAdmin: "احفظ الأدمن",
+    adminSaved: "بيانات الأدمن اتحفظت",
+    addAppointment: "ضيفي ميعاد",
+    editAppointment: "عدّلي",
+    saveAppointment: "احفظ الميعاد",
     servicesCount: (count) => `${count} خدمات`,
     minutes: (count) => `${count} دقيقة`,
     eyebrow: (label, area) => `نموذج · ${label} · ${area}`,
@@ -244,12 +318,14 @@ export const copy: Record<Locale, Copy> = {
       missing_booking: "الحجز مش موجود.",
       bad_code: "كود العيادة غلط.",
       bad_status: "الحالة دي مش متاحة.",
+      bad_doctor: "بيانات الدكتور مش مظبوطة.",
+      doctor_busy: "مينفعش تشيل دكتور عليه مواعيد.",
       request_failed: "السيرفر رفض الطلب.",
     },
   },
   en: {
-    metaTitle: "ميعاد",
-    brand: "ميعاد",
+    metaTitle: "Clinova",
+    brand: "Clinova",
     landingKicker: "For small clinics",
     landingTitle: "The patient books. The clinic sees the day.",
     landingLead: "Each clinic has its own link. The patient picks a service and a time. The clinic opens the day and sends a WhatsApp reminder in one tap.",
@@ -283,6 +359,7 @@ export const copy: Record<Locale, Copy> = {
     free: "Open",
     blocked: "Blocked",
     doctor: "Doctor",
+    areaLabel: "Area",
     waitlist: "Waitlist",
     joinWait: "Join the waitlist",
     payDue: "Unpaid",
@@ -292,6 +369,14 @@ export const copy: Record<Locale, Copy> = {
     note: "Note",
     saveNote: "Save note",
     hours: "Working hours",
+    openTime: "Opens",
+    closeTime: "Closes",
+    slotStep: "Slot length in minutes",
+    closedDay: "Closed day",
+    pricesTitle: "Service prices",
+    photoLabel: "Clinic photo",
+    settingsHint: "The shift changes with the selected doctor. The other settings apply to the whole clinic.",
+    settingsSaved: "Settings saved",
     printDay: "Print today's schedule",
     followUp: "Follow-up message",
     reportArrived: "Arrived",
@@ -330,11 +415,19 @@ export const copy: Record<Locale, Copy> = {
     specialtiesNav: "Specialties",
     patientLink: "Copy patient link",
     linkCopied: "Link copied",
-    deskCode: (code) => `Clinic code ${code}`,
     deskTitle: "Clinic desk",
     deskHint: "Only the clinic has this code. The schedule and patient numbers stay behind it.",
     deskAction: "Open the schedule",
     reminders: "WhatsApp reminders",
+    staffPatients: "Patients",
+    staffReport: "Report",
+    staffSettings: "Settings",
+    staffAdmin: "Admin",
+    adminTitle: "Admin panel",
+    adminPick: "Choose the clinic whose doctors and appointments you want to control.",
+    adminOpen: "Open the panel",
+    shownSlots: "Times shown for booking",
+    doctorVisible: "Shown in booking",
     reminderDue: "Send now",
     reminderLater: "Not yet",
     dayBefore: "One day before",
@@ -356,6 +449,26 @@ export const copy: Record<Locale, Copy> = {
     copied: "Copied",
     copyReminder: "Copy the reminder",
     newFromPatient: "New booking as a patient",
+    newBooking: "New booking",
+    actions: "Actions",
+    noReminders: "No reminders are waiting right now.",
+    noPatients: "No patients in the record yet.",
+    dueReminders: (count) => `${count} ready to send`,
+    dayAppointments: "Today's appointments",
+    openSlots: "Open times",
+    noDayAppointments: "No booked appointments on this day.",
+    adminHint: "Control the doctors and appointments shown in the clinic and on the schedule.",
+    doctorsTitle: "Doctors",
+    doctorNameAr: "Arabic name",
+    doctorNameEn: "English name",
+    addDoctor: "Add doctor",
+    removeDoctor: "Remove",
+    showSeeds: "Show the demo appointments",
+    saveAdmin: "Save admin",
+    adminSaved: "Admin data saved",
+    addAppointment: "Add appointment",
+    editAppointment: "Edit",
+    saveAppointment: "Save appointment",
     servicesCount: (count) => `${count} services`,
     minutes: (count) => `${count} min`,
     eyebrow: (label, area) => `Demo · ${label} · ${area}`,
@@ -374,6 +487,8 @@ export const copy: Record<Locale, Copy> = {
       missing_booking: "That booking does not exist.",
       bad_code: "That clinic code is wrong.",
       bad_status: "That status is not available.",
+      bad_doctor: "The doctor details are not valid.",
+      doctor_busy: "A doctor with appointments cannot be removed.",
       request_failed: "The server rejected the request.",
     },
   },

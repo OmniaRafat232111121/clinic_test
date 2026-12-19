@@ -5,6 +5,8 @@ import {
   joinWaitlist,
   savePatientNote,
   saveSettings,
+  saveAdmin,
+  updateBooking,
   searchPatients,
   setPay,
   checkDesk,
@@ -210,6 +212,52 @@ app.post("/api/specialties/:id/settings", (req, res) => {
   }
   saveSettings(spec, req.body || {});
   res.json(publicSpecialty(spec, language(req.body?.lang)));
+});
+
+app.get("/api/specialties/:id/admin", (req, res) => {
+  const spec = findSpecialty(req.params.id);
+  if (!spec) {
+    res.status(404).json({ code: "missing_specialty" });
+    return;
+  }
+  if (!checkDesk(spec, req.query.code)) {
+    res.status(401).json({ code: "bad_code" });
+    return;
+  }
+  const dateKey = String(req.query.date || "");
+  res.json({
+    specialty: publicSpecialty(spec, language(req.query.lang)),
+    board: clinicBoard(spec, dateKey, language(req.query.lang)),
+    day: dateKey ? dayView(spec, dateKey, language(req.query.lang), true, String(req.query.doctor || "")) : null,
+  });
+});
+
+app.post("/api/specialties/:id/admin", (req, res) => {
+  const spec = findSpecialty(req.params.id);
+  if (!spec) {
+    res.status(404).json({ code: "missing_specialty" });
+    return;
+  }
+  if (!checkDesk(spec, req.body?.code)) {
+    res.status(401).json({ code: "bad_code" });
+    return;
+  }
+  const result = saveAdmin(spec, req.body || {});
+  res.status(result.status).json(result.status === 200 ? { doctors: result.doctors, showSeeds: result.showSeeds, specialty: publicSpecialty(spec, language(req.body?.lang)) } : { code: result.code });
+});
+
+app.post("/api/specialties/:id/bookings/:bookingId", (req, res) => {
+  const spec = findSpecialty(req.params.id);
+  if (!spec) {
+    res.status(404).json({ code: "missing_specialty" });
+    return;
+  }
+  if (!checkDesk(spec, req.body?.code)) {
+    res.status(401).json({ code: "bad_code" });
+    return;
+  }
+  const result = updateBooking(spec, req.params.bookingId, req.body || {});
+  res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
 });
 
 app.post("/api/specialties/:id/waitlist", (req, res) => {

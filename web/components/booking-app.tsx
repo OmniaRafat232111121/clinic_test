@@ -6,11 +6,11 @@ import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, we
 import { statusLabel } from "@/lib/i18n";
 import { egyptianMobile, whatsAppLink } from "@/lib/phone";
 import type { Appointment, BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
+import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
 
-export function BookingApp() {
+export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const { locale, setLocale, t, ready } = useLocale();
-  const [clinicId, setClinicId] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>("loading");
   const [specialties, setSpecialties] = useState<SpecialtyListItem[]>([]);
   const [spec, setSpec] = useState<Specialty | null>(null);
@@ -35,19 +35,21 @@ export function BookingApp() {
   const [patientHits, setPatientHits] = useState<{ phone: string; name: string; note: string }[]>([]);
   const [receipt, setReceipt] = useState<Appointment | null>(null);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
+  const [staffTab, setStaffTab] = useState<"day" | "reminders" | "patients" | "report" | "settings" | "admin">("day");
+  const [settingsSaved, setSettingsSaved] = useState(false);
+  const [adminSaved, setAdminSaved] = useState(false);
+  const [adminDoctors, setAdminDoctors] = useState<{ id: string; nameAr: string; nameEn: string }[]>([]);
+  const [showSeeds, setShowSeeds] = useState(true);
+  const [editingVisit, setEditingVisit] = useState<Appointment | null>(null);
   const specialtyId = spec?.id;
 
   useEffect(() => {
-    setClinicId(new URLSearchParams(window.location.search).get("clinic") ?? "");
-  }, []);
-
-  useEffect(() => {
-    if (!ready || clinicId === null || clinicId) return;
+    if (!ready || clinicId) return;
     let active = true;
     api<SpecialtyListItem[]>(withLang("/api/specialties", locale))
       .then((items) => {
         if (!active) return;
-        setSpecialties(items);
+        setSpecialties(items.filter((item) => item.kind !== "field"));
         setScreen((current) => (current === "loading" || current === "offline" ? "specialties" : current));
       })
       .catch(() => {
@@ -130,16 +132,8 @@ export function BookingApp() {
     setErrorCode(codeOf(caught));
   }
 
-  async function chooseSpecialty(id: string) {
-    const next = await api<Specialty>(withLang(`/api/specialties/${id}`, locale));
-    setSpec(next);
-    setServiceId(next.services[0]?.id ?? null);
-    setDateKey(null);
-    setTime(null);
-    setDay(null);
-    setName("");
-    setPhone("");
-    go(next.kind === "field" ? "stops" : "services");
+  function chooseSpecialty(id: string) {
+    window.location.assign(`/clinics/${id}`);
   }
 
   function deskCode() {
@@ -311,8 +305,15 @@ export function BookingApp() {
 
   useEffect(() => {
     if (!spec?.doctors?.length) return;
-    if (!spec.doctors.some((doctor) => doctor.id === doctorId)) setDoctorId(spec.doctors[0].id);
+    const pool = screen === "staff" ? spec.doctors : spec.doctors.filter((doctor) => doctor.visible !== false);
+    if (pool.length && !pool.some((doctor) => doctor.id === doctorId)) setDoctorId(pool[0].id);
   }, [spec, doctorId]);
+
+  useEffect(() => {
+    if (!board?.settings.doctors) return;
+    setAdminDoctors(board.settings.doctors);
+    setShowSeeds(board.settings.showSeeds !== false);
+  }, [board]);
 
   const service = spec?.services.find((item) => item.id === serviceId) ?? null;
   const localPhone = egyptianMobile(phone);
@@ -336,20 +337,130 @@ export function BookingApp() {
       place: selectedStop?.place,
     })
     : "";
+  const dashboard = screen === "staff" && Boolean(spec);
+  const staffTabs = [
+    ["day", t.schedule],
+    ["reminders", t.reminders],
+    ["patients", t.staffPatients],
+    ["report", t.staffReport],
+    ["settings", t.staffSettings],
+    ["admin", t.staffAdmin],
+  ] as const;
+  const staffTitle = staffTabs.find(([id]) => id === staffTab)?.[1] ?? t.schedule;
+  const selectedDoctor = spec?.doctors?.find((doctor) => doctor.id === doctorId)?.name ?? "";
+  const staffDayLabel = dateKey ? dayLabel(parseKey(dateKey), locale) : "";
+  const dueReminderCount = reminders.filter((item) => item.due).length;
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-white text-black">
-      <div className="h-1 w-full bg-brand" />
-      <header className="no-print sticky top-0 z-20 w-full border-b border-black/10 bg-white">
-        <div className="flex w-full flex-wrap items-end justify-between gap-4 px-6 py-5 lg:px-10">
-          <div>
-            <p className="text-sm font-bold text-brand">
-              {spec ? t.eyebrow(spec.label, selectedStop?.area || spec.clinic.area) : t.brand}
-            </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">
-              {!spec ? t.pickSpecialty : screen === "staff" ? t.clinicSchedule : screen === "stops" ? t.stops : spec.clinic.name}
-            </h1>
-            <p className="mt-1 text-sm text-black/70">{spec ? selectedStop?.place || spec.clinic.doctor : t.sameSystem}</p>
+    <div className={dashboard ? "flex min-h-screen bg-[#f4f3fb] text-black" : "flex min-h-screen w-full flex-col bg-white text-black"}>
+      {dashboard && spec ? (
+        <aside className="no-print sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-e border-black/10 bg-white lg:flex">
+          <a href="/" className="border-b border-black/10 px-5 py-4 text-xl"><Logo /></a>
+          <div className="px-5 py-4">
+            <p className="text-xs font-bold text-brand">{spec.label}</p>
+            <p className="mt-1 font-bold leading-6">{spec.clinic.name}</p>
+            <p className="mt-2 text-xs leading-5 text-black/55">{(spec.doctors ?? []).map((doctor) => doctor.name).join(" · ")}</p>
+          </div>
+          <nav className="flex flex-1 flex-col gap-1 px-3">
+            {staffTabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStaffTab(id)}
+                className={`flex items-center justify-between gap-2 px-3 py-2 text-start text-sm font-bold ${staffTab === id ? "bg-brand text-white" : "text-black/70 hover:bg-black/5"}`}
+              >
+                <span>{label}</span>
+                {id === "reminders" && dueReminderCount ? (
+                  <span className={`px-2 py-0.5 text-xs ${staffTab === id ? "bg-white text-brand" : "bg-brand text-white"}`}>{dueReminderCount}</span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+          <div className="grid gap-3 border-t border-black/10 p-4">
+            <button
+              type="button"
+              onClick={() => {
+                setTime(null);
+                setName("");
+                setPhone("");
+                go(spec.kind === "field" ? "stops" : "services");
+              }}
+              className="bg-brand px-3 py-2 text-sm font-bold text-white"
+            >
+              {t.newBooking}
+            </button>
+            <div className="flex border border-black">
+              <LangButton active={locale === "ar"} onClick={() => setLocale("ar")}>عربي</LangButton>
+              <LangButton active={locale === "en"} onClick={() => setLocale("en")}>EN</LangButton>
+            </div>
+          </div>
+        </aside>
+      ) : null}
+      <div className={dashboard ? "flex min-w-0 flex-1 flex-col" : "contents"}>
+      {dashboard && spec ? (
+        <header className="no-print sticky top-0 z-20 border-b border-black/10 bg-white px-4 py-3 lg:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <a href="/" className="text-lg lg:hidden"><Logo /></a>
+              <h1 className="truncate text-xl font-bold">{staffTitle}</h1>
+              <p className="truncate text-xs text-black/55">
+                {spec.clinic.name}
+                {staffDayLabel ? ` · ${staffDayLabel}` : ""}
+                {selectedDoctor ? ` · ${selectedDoctor}` : ""}
+              </p>
+            </div>
+            {staffTab === "day" ? (
+              <button type="button" onClick={() => window.print()} className="hidden border border-black px-4 py-2 text-sm font-bold lg:inline">{t.printDay}</button>
+            ) : null}
+            <div className="flex items-center gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setTime(null);
+                  setName("");
+                  setPhone("");
+                  go(spec.kind === "field" ? "stops" : "services");
+                }}
+                className="border border-black/15 px-3 py-2 text-xs font-bold"
+              >
+                {t.booking}
+              </button>
+              <div className="flex border border-black">
+                <LangButton active={locale === "ar"} onClick={() => setLocale("ar")}>عربي</LangButton>
+                <LangButton active={locale === "en"} onClick={() => setLocale("en")}>EN</LangButton>
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 lg:hidden">
+            {staffTabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStaffTab(id)}
+                className={`shrink-0 px-3 py-2 text-sm font-bold ${staffTab === id ? "bg-brand text-white" : "border border-black/15 bg-white"}`}
+              >
+                {label}
+                {id === "reminders" && dueReminderCount ? ` · ${dueReminderCount}` : ""}
+              </button>
+            ))}
+          </div>
+        </header>
+      ) : (
+      <header className="no-print sticky top-0 z-20 w-full border-b border-black/10 bg-white/95 backdrop-blur">
+        <div className="h-1 w-full bg-brand" />
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <a href="/" className="text-xl sm:text-2xl"><Logo /></a>
+            {spec ? (
+              <div className="min-w-0 border-s border-black/10 ps-3">
+                <p className="truncate text-sm font-bold">{spec.clinic.name}</p>
+                <p className="truncate text-xs text-black/55">
+                  {spec.label} · {(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => doctor.name).join(" · ") || spec.clinic.doctor}
+                </p>
+              </div>
+            ) : (
+              <a href="/clinics" className="hidden text-sm font-bold text-black/70 sm:inline">{t.specialtiesNav}</a>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {spec ? (
@@ -360,10 +471,7 @@ export function BookingApp() {
                   <NavButton
                     active={false}
                     onClick={() => {
-                      setSpec(null);
-                      setTime(null);
-                      setDay(null);
-                      go("specialties");
+                      window.location.assign("/clinics");
                     }}
                   >
                     {t.specialtiesNav}
@@ -378,20 +486,24 @@ export function BookingApp() {
           </div>
         </div>
         {step ? (
-          <div className="flex w-full gap-2 px-6 pb-4 lg:px-10">
+          <div className="mx-auto flex w-full max-w-6xl gap-2 px-4 pb-3 sm:px-6">
             {Array.from({ length: stepCount }, (_, index) => index + 1).map((item) => (
               <div key={item} className={`h-1 flex-1 ${item <= step ? "bg-brand" : "bg-black/10"}`} />
             ))}
           </div>
         ) : null}
       </header>
+      )}
 
-      <main className="w-full flex-1 px-6 py-8 lg:px-10">
-        {spec ? (
-          <img
-            src={selectedStop ? clinicPhoto(selectedStop.id) : spec.photo || clinicPhoto(spec.id)}
-            alt={selectedStop?.place || spec.clinic.name}
-            className="mb-8 h-56 w-full object-cover sm:h-72"
+      <main className={dashboard ? "flex-1 p-4 lg:p-6" : "mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6"}>
+        {spec && screen !== "staff" ? (
+          <ClinicProfile
+            spec={spec}
+            photo={selectedStop ? clinicPhoto(selectedStop.id) : spec.photo || clinicPhoto(spec.id)}
+            place={selectedStop?.place}
+            area={selectedStop?.area || spec.clinic.area}
+            doctorLabel={t.doctor}
+            areaLabel={t.areaLabel}
           />
         ) : null}
         {screen === "loading" ? <Heading title={t.loading} /> : null}
@@ -400,14 +512,14 @@ export function BookingApp() {
         ) : null}
         {screen === "specialties" ? (
           <section>
-            <Heading title={t.specialties} hint={t.specialtiesHint} />
+            <Heading title={t.pickSpecialty} hint={t.specialtiesHint} />
             {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
-            <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {specialties.map((item) => (
                 <div key={item.id} className="overflow-hidden border border-black/15 bg-white">
                   <button
                     type="button"
-                    onClick={() => void chooseSpecialty(item.id).catch(report)}
+                    onClick={() => chooseSpecialty(item.id)}
                     className="w-full text-start transition hover:border-brand"
                   >
                     <img src={clinicPhoto(item.id)} alt="" className="aspect-[16/9] w-full object-cover" />
@@ -420,13 +532,12 @@ export function BookingApp() {
                         <span>{item.blurb}</span>
                         <span>{item.area}</span>
                       </div>
-                      <span className="mt-3 block text-sm font-bold text-black">{t.deskCode(item.deskCode)}</span>
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      const url = `${window.location.origin}/?clinic=${item.id}`;
+                      const url = `${window.location.origin}/clinics/${item.id}`;
                       void navigator.clipboard.writeText(url);
                       setLinkCopied(item.id);
                     }}
@@ -481,16 +592,14 @@ export function BookingApp() {
                     key={item.id}
                     type="button"
                     onClick={() => setServiceId(item.id)}
-                    className={`border p-5 text-start ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                    className={`border p-5 text-start transition ${selected ? "border-brand bg-brand/10" : "border-black/10 bg-white hover:border-brand"}`}
                   >
-                    <div className="flex items-baseline justify-between gap-4">
+                    <div className="flex items-start justify-between gap-4">
                       <span className="text-lg font-bold">{item.name}</span>
-                      <span className="text-sm font-bold text-brand">{item.price}</span>
+                      <span className="shrink-0 bg-brand px-2 py-1 text-xs font-bold text-white">{item.price}</span>
                     </div>
-                    <div className="mt-3 flex justify-between gap-4 text-sm text-black/70">
-                      <span>{item.detail}</span>
-                      <span>{t.minutes(item.minutes)}</span>
-                    </div>
+                    <p className="mt-3 leading-7 text-sm text-black/70">{item.detail}</p>
+                    <p className="mt-4 text-sm font-bold text-brand">{t.minutes(item.minutes)}</p>
                   </button>
                 );
               })}
@@ -525,7 +634,7 @@ export function BookingApp() {
               })}
             </div>}
             <div className="mb-4 mt-6 flex flex-wrap gap-2">
-              {(spec.doctors ?? []).map((doctor) => (
+              {(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => (
                 <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
                   {doctor.name}
                 </button>
@@ -642,11 +751,12 @@ export function BookingApp() {
 
         {screen === "staff" && spec && dateKey ? (
           <section>
+            {staffTab === "reminders" ? (
             <div className="no-print">
-            <Heading title={t.reminders} />
+            {dueReminderCount ? <p className="mb-4 text-sm font-bold text-brand">{t.dueReminders(dueReminderCount)}</p> : null}
             <div className="mb-8 grid w-full gap-3">
-              {reminders.map((item) => (
-                <div key={`${item.id}-${item.kind}`} className="flex flex-wrap items-center justify-between gap-3 border border-black/15 p-4">
+              {reminders.length ? reminders.map((item) => (
+                <div key={`${item.id}-${item.kind}`} className="flex flex-wrap items-center justify-between gap-3 border border-black/10 bg-white p-4">
                   <div>
                     <strong>{item.name}</strong>
                     <span className="mt-1 block text-sm text-black/70">
@@ -661,13 +771,17 @@ export function BookingApp() {
                     <span className="text-sm font-bold text-black/50">{t.reminderLater}</span>
                   )}
                 </div>
-              ))}
+              )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noReminders}</p>}
             </div>
             </div>
-            <div className="mb-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+            ) : null}
+            {staffTab === "day" ? (
+            <>
+            <div className="mb-6 grid w-full grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat value={(day?.appointments.filter((item) => item.status !== "cancelled").length ?? 0).toString()} label={t.dayCount} />
               <Stat value={(day?.appointments.filter((item) => item.status === "waiting").length ?? 0).toString()} label={t.waitingCount} />
               <Stat value={(day?.appointments.filter((item) => item.status === "new").length ?? 0).toString()} label={t.newCount} />
+              <Stat value={(day?.appointments.filter((item) => item.status === "arrived").length ?? 0).toString()} label={t.reportArrived} />
             </div>
             <div className={`grid w-full gap-3 ${spec.kind === "field" ? "grid-cols-1 md:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}>
               {spec.kind === "field"
@@ -701,67 +815,86 @@ export function BookingApp() {
                     );
                   })}
             </div>
-            <div className="mt-6 flex flex-wrap gap-2">
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-black/55">{t.doctor}</span>
               {(spec.doctors ?? []).map((doctor) => (
-                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}>
                   {doctor.name}
                 </button>
               ))}
-              <button type="button" onClick={() => window.print()} className="no-print border border-black px-4 py-2 font-bold">{t.printDay}</button>
+              <button type="button" onClick={() => window.print()} className="no-print border border-black bg-white px-4 py-2 font-bold lg:hidden">{t.printDay}</button>
             </div>
-            <div className="mt-8 w-full overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-start">
-                <thead>
-                  <tr className="border-b-2 border-black">
-                    <th className="py-3 font-bold">{t.time}</th>
-                    <th className="py-3 font-bold">{t.patient}</th>
-                    <th className="py-3 font-bold">{t.serviceLabel}</th>
-                    <th className="py-3 font-bold">{t.status}</th>
-                    <th className="py-3 font-bold" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(day?.slots ?? []).map((slot) => {
-                    const visit = (day?.appointments ?? []).find((item) => item.time === slot.time && item.status !== "cancelled");
-                    return (
-                      <tr key={slot.time} className="border-b border-black/10">
-                        <td className="py-4 font-bold">{formatSlot(slot.time, locale)}</td>
-                        <td className="py-4">
-                          <div>{visit ? visit.name : "—"}</div>
-                          {visit && visit.sessionsTotal > 0 ? <div className="text-sm text-black/60">{t.sessionsOf(visit.sessions, visit.sessionsTotal)}</div> : null}
-                        </td>
-                        <td className="py-4">{visit ? visit.serviceName : "—"}</td>
-                        <td className="py-4">
-                          <span className={visit?.status === "new" ? "bg-brand px-3 py-1 text-sm font-bold text-white" : visit && (visit.status === "confirmed" || visit.status === "arrived") ? "bg-black px-3 py-1 text-sm font-bold text-white" : slot.blocked ? "border border-brand px-3 py-1 text-sm font-bold text-brand" : "border border-black/20 px-3 py-1 text-sm font-bold text-black/60"}>
-                            {visit ? statusLabel[locale][visit.status] : slot.blocked ? t.blocked : t.free}
-                          </span>
-                        </td>
-                        <td className="py-4">
-                          {visit?.id ? (
-                            <span className="flex flex-wrap gap-2">
-                              <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.arrived}</button>
-                              <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.missed}</button>
-                              <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-2 py-1 text-xs font-bold">{t.cancelVisit}</button>
-                              <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className="border border-brand px-2 py-1 text-xs font-bold text-brand">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
-                              <button type="button" onClick={() => setReceipt(visit)} className="border border-black px-2 py-1 text-xs font-bold">{t.receipt}</button>
-                              {visit.status === "arrived" ? (
-                                <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className="border border-black px-2 py-1 text-xs font-bold">{t.followUp}</a>
-                              ) : null}
-                            </span>
-                          ) : visit ? null : (
-                            <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className="border border-black/20 px-2 py-1 text-xs font-bold">
-                              {slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="mt-6 grid gap-3">
+              <h2 className="text-lg font-bold">{t.dayAppointments}</h2>
+              {(day?.appointments ?? []).filter((item) => item.status !== "cancelled").length ? (day?.appointments ?? []).filter((item) => item.status !== "cancelled").map((visit) => (
+                <article key={visit.id || `${visit.time}-${visit.name}`} className="border border-black/10 bg-white p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-brand">{formatSlot(visit.time, locale)}</p>
+                      <h3 className="mt-1 text-xl font-bold">{visit.name}</h3>
+                      {visit.phone ? <p className="font-latin mt-1 text-sm text-black/70" dir="ltr">{visit.phone}</p> : null}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <span className={`px-3 py-1 text-sm font-bold ${visit.status === "new" ? "bg-brand text-white" : visit.status === "waiting" ? "border border-brand text-brand" : visit.status === "missed" ? "border border-black text-black" : "bg-black text-white"}`}>
+                        {statusLabel[locale][visit.status]}
+                      </span>
+                      <span className="border border-black/15 px-3 py-1 text-sm font-bold">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+                    <p><span className="text-black/55">{t.serviceLabel}: </span>{visit.serviceName}</p>
+                    {visit.price ? <p className="font-bold">{visit.price}</p> : null}
+                    {visit.sessionsTotal > 0 ? <p>{t.sessionsOf(visit.sessions, visit.sessionsTotal)}</p> : null}
+                  </div>
+                  {visit.id ? (
+                    <div className="no-print mt-4 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.arrived}</button>
+                      <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.missed}</button>
+                      <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.cancelVisit}</button>
+                      <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className="border border-brand px-3 py-2 text-xs font-bold text-brand">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
+                      <button type="button" onClick={() => setReceipt(visit)} className="border border-black px-3 py-2 text-xs font-bold">{t.receipt}</button>
+                      {visit.phone ? (
+                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، بنفكرك بميعادك في ${spec.clinic.name}.` : `Hello ${visit.name}, this is a reminder of your appointment at ${spec.clinic.name}.`)} target="_blank" rel="noreferrer" className="border border-black px-3 py-2 text-xs font-bold">{t.whatsapp}</a>
+                      ) : null}
+                      {visit.status === "arrived" && visit.phone ? (
+                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className="border border-black px-3 py-2 text-xs font-bold">{t.followUp}</a>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </article>
+              )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noDayAppointments}</p>}
             </div>
-            {board ? (
-              <div className="no-print mt-8 grid gap-6 border-t border-black/10 pt-6">
+            <div className="mt-6 border border-black/10 bg-white p-4">
+              <h2 className="text-lg font-bold">{t.openSlots}</h2>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {(day?.slots ?? []).filter((slot) => !(day?.appointments ?? []).some((item) => item.time === slot.time && item.status !== "cancelled")).map((slot) => (
+                  <div key={slot.time} className="flex items-center justify-between gap-3 border border-black/10 px-3 py-2">
+                    <div>
+                      <p className="font-bold">{formatSlot(slot.time, locale)}</p>
+                      <p className={`text-xs font-bold ${slot.blocked ? "text-brand" : "text-black/50"}`}>{slot.blocked ? t.blocked : t.free}</p>
+                    </div>
+                    <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className="no-print border border-black/20 px-2 py-1 text-xs font-bold">
+                      {slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {receipt ? (
+              <div className="no-print mt-6 max-w-md border border-black p-5">
+                <h3 className="text-xl font-bold">{t.receipt}</h3>
+                <p className="mt-3 font-bold">{receipt.name}</p>
+                <p>{receipt.serviceName}</p>
+                <p className="font-latin" dir="ltr">{receipt.price}</p>
+                <p>{dateKey} · {formatSlot(receipt.time, locale)}</p>
+                <p>{receipt.pay === "paid" ? t.payPaid : receipt.pay === "deposit" ? t.payDeposit : t.payDue}</p>
+                <button type="button" onClick={() => window.print()} className="mt-4 border border-black px-3 py-2 text-sm font-bold">{t.printDay}</button>
+              </div>
+            ) : null}
+            </>
+            ) : null}
+            {staffTab === "report" && board ? (
+              <div className="no-print grid gap-4">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <Stat value={String(board.report.booked)} label={t.dayCount} />
                   <Stat value={String(board.report.arrived)} label={t.reportArrived} />
@@ -769,30 +902,41 @@ export function BookingApp() {
                   <Stat value={String(board.report.due)} label={t.reportDue} />
                 </div>
                 {board.week ? (
-                  <p className="text-sm font-bold">{t.weekReport}: {board.week.booked} {t.dayCount} · {board.week.arrived} {t.reportArrived} · {board.week.missed} {t.reportMissed}</p>
+                  <div className="border border-black/10 bg-white p-4">
+                    <h3 className="mb-3 font-bold">{t.weekReport}</h3>
+                    <div className="grid grid-cols-3 gap-3">
+                      <Stat value={String(board.week.booked)} label={t.dayCount} />
+                      <Stat value={String(board.week.arrived)} label={t.reportArrived} />
+                      <Stat value={String(board.week.missed)} label={t.reportMissed} />
+                    </div>
+                  </div>
                 ) : null}
-                <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+              </div>
+            ) : null}
+            {staffTab === "patients" && board ? (
+              <div className="no-print grid gap-6">
+                <form className="flex flex-wrap gap-2 border border-black/10 bg-white p-4" onSubmit={(event) => {
                   event.preventDefault();
                   const q = new FormData(event.currentTarget).get("q");
                   void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&code=${encodeURIComponent(deskCode())}&q=${encodeURIComponent(String(q || ""))}`)
                     .then(setPatientHits)
                     .catch(report);
                 }}>
-                  <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className="min-w-60 flex-1 border border-black/15 px-3 py-2" />
+                  <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className="min-w-60 flex-1 border border-black/15 bg-white px-3 py-2" />
                   <button type="submit" className="border border-black px-4 py-2 font-bold">{t.searchPatients}</button>
                 </form>
                 {patientHits.map((hit) => (
                   <p key={hit.phone} className="border-b border-black/10 py-2">{hit.name} · <span className="font-latin" dir="ltr">{hit.phone}</span>{hit.note ? ` · ${hit.note}` : ""}</p>
                 ))}
-                <div>
+                <div className="border border-black/10 bg-white p-4">
                   <h3 className="mb-3 font-bold">{t.waitlist}</h3>
                   {board.waitlist.length ? board.waitlist.map((item) => (
-                    <p key={item.id} className="border-b border-black/10 py-2">{item.name} · {formatSlot(item.time, locale)} · {item.serviceName}</p>
+                    <p key={item.id} className="border-b border-black/10 py-2 last:border-b-0">{item.name} · {formatSlot(item.time, locale)} · {item.serviceName}</p>
                   )) : <p className="text-sm text-black/60">—</p>}
                 </div>
                 <div className="grid gap-3">
-                  {board.patients.map((patient) => (
-                    <form key={`${patient.phone}-${patient.note}`} className="grid gap-2 border border-black/15 p-4" onSubmit={(event) => {
+                  {board.patients.length ? board.patients.map((patient, index) => (
+                    <form key={`${patient.phone}-${index}`} className="grid gap-2 border border-black/10 bg-white p-4" onSubmit={(event) => {
                       event.preventDefault();
                       const note = new FormData(event.currentTarget).get("note");
                       void api(withLang(`/api/specialties/${spec.id}/patients`, locale), {
@@ -808,9 +952,147 @@ export function BookingApp() {
                       </label>
                       <button type="submit" className="justify-self-start border border-black px-3 py-2 text-sm font-bold">{t.saveNote}</button>
                     </form>
-                  ))}
+                  )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noPatients}</p>}
                 </div>
-                <form key={`${doctorId}-${board.settings.open}-${board.settings.close}-${board.settings.doctorShifts?.[doctorId]?.open || ""}-${(board.settings.doctorShifts?.[doctorId]?.offWeekdays || []).join(",")}`} className="grid gap-3 border border-black/15 p-4" onSubmit={(event) => {
+              </div>
+            ) : null}
+            {staffTab === "admin" && board && spec ? (
+              <div className="no-print grid gap-4">
+                <p className="text-sm leading-7 text-black/70">{t.adminHint}</p>
+                <a href={`/admin?clinic=${spec.id}`} className="justify-self-start bg-brand px-4 py-2 text-sm font-bold text-white">{t.adminTitle}</a>
+                <section className="border border-black/10 bg-white p-5">
+                  <h3 className="text-lg font-bold">{t.doctorsTitle}</h3>
+                  <div className="mt-4 grid gap-3">
+                    {adminDoctors.map((doctor, index) => (
+                      <div key={doctor.id} className="grid gap-2 border border-black/10 p-3 sm:grid-cols-[1fr_1fr_auto]">
+                        <label className="grid gap-1 text-sm font-bold">
+                          {t.doctorNameAr}
+                          <input value={doctor.nameAr} onChange={(event) => setAdminDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameAr: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
+                        </label>
+                        <label className="grid gap-1 text-sm font-bold">
+                          {t.doctorNameEn}
+                          <input value={doctor.nameEn} onChange={(event) => setAdminDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameEn: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
+                        </label>
+                        <button type="button" onClick={() => setAdminDoctors((current) => current.filter((item) => item.id !== doctor.id))} className="self-end border border-black px-3 py-2 text-sm font-bold">{t.removeDoctor}</button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setAdminDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "" }])} className="mt-3 border border-black px-4 py-2 text-sm font-bold">{t.addDoctor}</button>
+                </section>
+                <section className="border border-black/10 bg-white p-5">
+                  <label className="flex items-center gap-2 text-sm font-bold">
+                    <input type="checkbox" checked={showSeeds} onChange={(event) => setShowSeeds(event.target.checked)} />
+                    {t.showSeeds}
+                  </label>
+                  <div className="mt-4 flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminSaved(false);
+                        void api<{ specialty: Specialty }>(withLang(`/api/specialties/${spec.id}/admin`, locale), {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ code: deskCode(), lang: locale, doctors: adminDoctors, showSeeds }),
+                        }).then((result) => {
+                          setSpec(result.specialty);
+                          setAdminSaved(true);
+                          return loadDay(dateKey || "");
+                        }).catch(report);
+                      }}
+                      className="bg-brand px-5 py-3 font-bold text-white"
+                    >
+                      {t.saveAdmin}
+                    </button>
+                    {adminSaved ? <p className="text-sm font-bold text-brand">{t.adminSaved}</p> : null}
+                  </div>
+                </section>
+                <section className="border border-black/10 bg-white p-5">
+                  <h3 className="text-lg font-bold">{t.dayAppointments}</h3>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(spec.doctors ?? []).map((doctor) => (
+                      <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); if (dateKey) void loadDay(dateKey).catch(report); }} className={`border px-3 py-2 text-sm font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                        {doctor.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid gap-3">
+                    {(day?.appointments ?? []).filter((item) => item.status !== "cancelled").map((visit) => (
+                      <div key={visit.id || visit.time} className="flex flex-wrap items-center justify-between gap-3 border border-black/10 p-3">
+                        <div>
+                          <p className="font-bold">{visit.name} · {formatSlot(visit.time, locale)}</p>
+                          <p className="text-sm text-black/60">{visit.serviceName}{visit.phone ? ` · ${visit.phone}` : ""}</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => setEditingVisit(visit)} className="border border-black px-3 py-2 text-xs font-bold">{t.editAppointment}</button>
+                          {visit.id ? <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.cancelVisit}</button> : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <form
+                    key={editingVisit?.id || "new-appointment"}
+                    className="mt-4 grid gap-3 sm:grid-cols-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!dateKey) return;
+                      const form = new FormData(event.currentTarget);
+                      const payload = {
+                        code: deskCode(),
+                        lang: locale,
+                        date: dateKey,
+                        time: String(form.get("time") || ""),
+                        doctorId: String(form.get("doctorId") || doctorId),
+                        serviceId: String(form.get("serviceId") || ""),
+                        name: String(form.get("name") || ""),
+                        phone: String(form.get("phone") || ""),
+                      };
+                      const request = editingVisit?.id
+                        ? api(withLang(`/api/specialties/${spec.id}/bookings/${editingVisit.id}`, locale), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+                        : api(withLang(`/api/specialties/${spec.id}/bookings`, locale), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+                      void request.then(() => {
+                        setEditingVisit(null);
+                        return loadDay(dateKey);
+                      }).catch(report);
+                    }}
+                  >
+                    <label className="grid gap-1 text-sm font-bold">
+                      {t.name}
+                      <input name="name" defaultValue={editingVisit?.name || ""} className="border border-black/15 px-3 py-2 font-normal" />
+                    </label>
+                    <label className="grid gap-1 text-sm font-bold">
+                      {t.phone}
+                      <input name="phone" defaultValue={editingVisit?.phone || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                    </label>
+                    <label className="grid gap-1 text-sm font-bold">
+                      {t.time}
+                      <select name="time" defaultValue={editingVisit?.time || day?.slots.find((slot) => !slot.taken)?.time || ""} className="border border-black/15 px-3 py-2 font-normal">
+                        {(day?.slots ?? []).map((slot) => <option key={slot.time} value={slot.time}>{formatSlot(slot.time, locale)}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-sm font-bold">
+                      {t.doctor}
+                      <select name="doctorId" defaultValue={editingVisit?.doctorId || doctorId} className="border border-black/15 px-3 py-2 font-normal">
+                        {(spec.doctors ?? []).map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-sm font-bold sm:col-span-2">
+                      {t.serviceLabel}
+                      <select name="serviceId" defaultValue={editingVisit?.serviceId || spec.services[0]?.id} className="border border-black/15 px-3 py-2 font-normal">
+                        {spec.services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+                      </select>
+                    </label>
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                      <button type="submit" className="bg-brand px-4 py-2 text-sm font-bold text-white">{editingVisit ? t.saveAppointment : t.addAppointment}</button>
+                      {editingVisit ? <button type="button" onClick={() => setEditingVisit(null)} className="border border-black px-4 py-2 text-sm font-bold">{t.back}</button> : null}
+                    </div>
+                  </form>
+                </section>
+              </div>
+            ) : null}
+            {staffTab === "settings" && board ? (
+              <div className="no-print grid gap-4">
+                <p className="text-sm leading-7 text-black/70">{t.settingsHint}</p>
+                <form key={`${doctorId}-${board.settings.open}-${board.settings.close}-${board.settings.doctorShifts?.[doctorId]?.open || ""}-${(board.settings.doctorShifts?.[doctorId]?.offWeekdays || []).join(",")}`} className="grid gap-4" onSubmit={(event) => {
                   event.preventDefault();
                   const form = new FormData(event.currentTarget);
                   const prices: Record<string, string> = {};
@@ -821,6 +1103,7 @@ export function BookingApp() {
                   if (spec.kind === "field" && stopDate && stopPlace) {
                     stops.push({ id: stopDate, date: stopDate, place: stopPlace, area: String(form.get("stopArea") || stopPlace) });
                   }
+                  setSettingsSaved(false);
                   void api<Specialty>(withLang(`/api/specialties/${spec.id}/settings`, locale), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -839,65 +1122,96 @@ export function BookingApp() {
                       doctorClose: form.get("doctorClose"),
                       offWeekdays: form.getAll("off").map(Number),
                     }),
-                  }).then((next) => { setSpec(next); return loadDay(dateKey); }).catch(report);
+                  }).then((next) => { setSpec(next); setSettingsSaved(true); return loadDay(dateKey); }).catch(report);
                 }}>
-                  <h3 className="font-bold">{t.doctorShift}</h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <input name="doctorOpen" defaultValue={board.settings.doctorShifts?.[doctorId]?.open || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
-                    <input name="doctorClose" defaultValue={board.settings.doctorShifts?.[doctorId]?.close || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-sm">
-                    <span className="font-bold">{t.doctorOff}</span>
-                    {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                      <label key={day} className="flex items-center gap-1">
-                        <input type="checkbox" name="off" value={day} defaultChecked={board.settings.doctorShifts?.[doctorId]?.offWeekdays?.includes(day)} />
-                        {weekdayByIndex(day, locale)}
-                      </label>
-                    ))}
-                  </div>
-                  <h3 className="font-bold">{t.hours}</h3>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <input name="open" defaultValue={board.settings.open} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
-                    <input name="close" defaultValue={board.settings.close} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
-                    <input name="step" defaultValue={String(board.settings.step)} dir="ltr" className="font-latin border border-black/15 px-3 py-2" />
-                  </div>
-                  {spec.kind === "field" ? null : (
-                    <select name="closedWeekday" defaultValue={String(board.settings.closedWeekday)} className="border border-black/15 px-3 py-2">
-                      {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{weekdayByIndex(day, locale)}</option>)}
-                    </select>
-                  )}
-                  {spec.services.map((service) => (
-                    <label key={service.id} className="grid gap-1 text-sm font-bold">
-                      {service.name}
-                      <input name={`price-${service.id}`} defaultValue={board.settings.prices[service.id] || service.price} className="border border-black/15 px-3 py-2 font-normal" />
-                    </label>
-                  ))}
-                  <input name="photo" defaultValue={board.settings.photo} dir="ltr" placeholder="https://" className="font-latin border border-black/15 px-3 py-2" />
-                  {spec.kind === "field" ? (
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <input name="stopDate" type="date" className="border border-black/15 px-3 py-2" />
-                      <input name="stopPlace" className="border border-black/15 px-3 py-2" />
-                      <input name="stopArea" className="border border-black/15 px-3 py-2" />
+                  <section className="border border-black/10 bg-white p-5">
+                    <h3 className="text-lg font-bold">{t.doctorShift}</h3>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {(spec.doctors ?? []).map((doctor) => (
+                        <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 text-sm font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}>
+                          {doctor.name}
+                        </button>
+                      ))}
                     </div>
-                  ) : null}
-                  <button type="submit" className="justify-self-start bg-brand px-4 py-2 font-bold text-white">{t.saveClinic}</button>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <label className="grid gap-1 text-sm font-bold">
+                        {t.openTime}
+                        <input name="doctorOpen" defaultValue={board.settings.doctorShifts?.[doctorId]?.open || ""} dir="ltr" placeholder="12:00" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                      <label className="grid gap-1 text-sm font-bold">
+                        {t.closeTime}
+                        <input name="doctorClose" defaultValue={board.settings.doctorShifts?.[doctorId]?.close || ""} dir="ltr" placeholder="20:00" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                    </div>
+                    <p className="mt-4 text-sm font-bold">{t.doctorOff}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                        <label key={day} className="flex items-center gap-2 border border-black/10 px-3 py-2 text-sm">
+                          <input type="checkbox" name="off" value={day} defaultChecked={board.settings.doctorShifts?.[doctorId]?.offWeekdays?.includes(day)} />
+                          {weekdayByIndex(day, locale)}
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="border border-black/10 bg-white p-5">
+                    <h3 className="text-lg font-bold">{t.hours}</h3>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                      <label className="grid gap-1 text-sm font-bold">
+                        {t.openTime}
+                        <input name="open" defaultValue={board.settings.open} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                      <label className="grid gap-1 text-sm font-bold">
+                        {t.closeTime}
+                        <input name="close" defaultValue={board.settings.close} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                      <label className="grid gap-1 text-sm font-bold">
+                        {t.slotStep}
+                        <input name="step" defaultValue={String(board.settings.step)} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                      </label>
+                    </div>
+                    {spec.kind === "field" ? null : (
+                      <label className="mt-4 grid max-w-xs gap-1 text-sm font-bold">
+                        {t.closedDay}
+                        <select name="closedWeekday" defaultValue={String(board.settings.closedWeekday)} className="border border-black/15 px-3 py-2 font-normal">
+                          {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{weekdayByIndex(day, locale)}</option>)}
+                        </select>
+                      </label>
+                    )}
+                  </section>
+                  <section className="border border-black/10 bg-white p-5">
+                    <h3 className="text-lg font-bold">{t.pricesTitle}</h3>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      {spec.services.map((service) => (
+                        <label key={service.id} className="grid gap-1 text-sm font-bold">
+                          {service.name}
+                          <input name={`price-${service.id}`} defaultValue={board.settings.prices[service.id] || service.price} className="border border-black/15 px-3 py-2 font-normal" />
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="border border-black/10 bg-white p-5">
+                    <label className="grid gap-1 text-sm font-bold">
+                      {t.photoLabel}
+                      <input name="photo" defaultValue={board.settings.photo} dir="ltr" placeholder="https://" className="font-latin border border-black/15 px-3 py-2 font-normal" />
+                    </label>
+                    {spec.kind === "field" ? (
+                      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                        <input name="stopDate" type="date" className="border border-black/15 px-3 py-2" />
+                        <input name="stopPlace" className="border border-black/15 px-3 py-2" />
+                        <input name="stopArea" className="border border-black/15 px-3 py-2" />
+                      </div>
+                    ) : null}
+                  </section>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button type="submit" className="bg-brand px-5 py-3 font-bold text-white">{t.saveClinic}</button>
+                    {settingsSaved ? <p className="text-sm font-bold text-brand">{t.settingsSaved}</p> : null}
+                  </div>
                 </form>
+                <button type="button" onClick={() => void clearBookings().catch(report)} className="justify-self-start text-sm font-bold text-black/60">
+                  {t.clearDemo}
+                </button>
               </div>
             ) : null}
-            {receipt ? (
-              <div className="no-print mt-6 max-w-md border border-black p-5">
-                <h3 className="text-xl font-bold">{t.receipt}</h3>
-                <p className="mt-3 font-bold">{receipt.name}</p>
-                <p>{receipt.serviceName}</p>
-                <p className="font-latin" dir="ltr">{receipt.price}</p>
-                <p>{dateKey} · {formatSlot(receipt.time, locale)}</p>
-                <p>{receipt.pay === "paid" ? t.payPaid : receipt.pay === "deposit" ? t.payDeposit : t.payDue}</p>
-                <button type="button" onClick={() => window.print()} className="mt-4 border border-black px-3 py-2 text-sm font-bold">{t.printDay}</button>
-              </div>
-            ) : null}
-            <button type="button" onClick={() => void clearBookings().catch(report)} className="no-print mt-6 text-sm font-bold text-black/60">
-              {t.clearDemo}
-            </button>
           </section>
         ) : null}
       </main>
@@ -920,13 +1234,8 @@ export function BookingApp() {
           void navigator.clipboard.writeText(reminder);
           setCopied(true);
         }}
-        onRestart={() => {
-          setTime(null);
-          setName("");
-          setPhone("");
-          go(spec?.kind === "field" ? "stops" : "services");
-        }}
       />
+      </div>
     </div>
   );
 }
@@ -937,6 +1246,47 @@ function codeOf(caught: unknown) {
 
 function clinicPhoto(id: string) {
   return `/clinics/${id}.jpg`;
+}
+
+function ClinicProfile({
+  spec,
+  photo,
+  place,
+  area,
+  doctorLabel,
+  areaLabel,
+}: {
+  spec: Specialty;
+  photo: string;
+  place?: string;
+  area: string;
+  doctorLabel: string;
+  areaLabel: string;
+}) {
+  return (
+    <section className="mb-8 overflow-hidden border border-black/10 bg-white">
+      <div className="grid lg:grid-cols-[minmax(240px,340px)_1fr]">
+        <div className="relative min-h-52 lg:min-h-full">
+          <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        </div>
+        <div className="flex flex-col justify-center bg-[#f6f4ff] p-6 sm:p-8">
+          <p className="text-sm font-bold text-brand">{spec.label}</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight">{spec.clinic.name}</h1>
+          <p className="mt-3 max-w-xl leading-7 text-black/70">{spec.blurb}</p>
+          <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+            <div className="border border-black/10 bg-white px-4 py-3">
+              <dt className="text-xs font-bold text-black/45">{doctorLabel}</dt>
+              <dd className="mt-1 font-bold">{(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => doctor.name).join(" · ") || spec.clinic.doctor}</dd>
+            </div>
+            <div className="border border-black/10 bg-white px-4 py-3">
+              <dt className="text-xs font-bold text-black/45">{areaLabel}</dt>
+              <dd className="mt-1 font-bold">{place || area}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function Heading({ title, hint }: { title: string; hint?: string }) {
@@ -966,7 +1316,7 @@ function LangButton({ active, onClick, children }: { active: boolean; onClick: (
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`px-3 py-2 text-sm font-bold ${active ? "bg-brand text-white" : "bg-white text-black"}`}
+      className={`px-3 py-2 text-sm font-bold ${active ? "bg-black text-white" : "bg-white text-black"}`}
     >
       {children}
     </button>
@@ -975,9 +1325,9 @@ function LangButton({ active, onClick, children }: { active: boolean; onClick: (
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <div className="border border-black/15 bg-white p-4">
-      <b className="block text-3xl">{value}</b>
-      <span className="text-sm text-black/70">{label}</span>
+    <div className="border border-black/10 border-t-4 border-t-brand bg-white p-3 shadow-none sm:p-4">
+      <b className="block text-2xl sm:text-3xl">{value}</b>
+      <span className="text-xs text-black/70 sm:text-sm">{label}</span>
     </div>
   );
 }
@@ -1016,7 +1366,6 @@ function ActionBar({
   onConfirm,
   onStaff,
   onCopy,
-  onRestart,
 }: {
   screen: Screen;
   time: string | null;
@@ -1043,15 +1392,9 @@ function ActionBar({
   onConfirm: () => void;
   onStaff: () => void;
   onCopy: () => void;
-  onRestart: () => void;
 }) {
   if (screen === "loading" || screen === "offline" || screen === "specialties" || screen === "stops" || screen === "desk" || screen === "staff") {
-    if (screen !== "staff") return null;
-    return (
-      <Bar>
-        <Primary onClick={onRestart}>{labels.newFromPatient}</Primary>
-      </Bar>
-    );
+    return null;
   }
 
   if (screen === "services") {
