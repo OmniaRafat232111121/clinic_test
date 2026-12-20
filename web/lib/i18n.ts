@@ -203,6 +203,15 @@ export type Copy = {
   statsEmpty: string;
   statsVsLast: (diff: number) => string;
   statsMarked: (arrived: number, missed: number) => string;
+  statsDetails: string;
+  statsDetailsHint: string;
+  statsAllDays: string;
+  statsAllStatuses: string;
+  statsColDay: string;
+  statsColTime: string;
+  statsColStatus: string;
+  statsNoMatch: string;
+  statsCount: (count: number) => string;
   stepService: string;
   stepTime: string;
   stepDetails: string;
@@ -425,6 +434,15 @@ export const copy: Record<Locale, Copy> = {
     statsEmpty: "مفيش حجوزات الأسبوع ده",
     statsVsLast: (diff) => (diff > 0 ? `${diff} أكتر من الأسبوع اللي فات` : diff < 0 ? `${-diff} أقل من الأسبوع اللي فات` : "زي الأسبوع اللي فات"),
     statsMarked: (arrived, missed) => `${arrived} حضروا · ${missed} غابوا`,
+    statsDetails: "حجوزات الأسبوع بالتفصيل",
+    statsDetailsHint: "دي الحجوزات اللي الأرقام والرسوم اللي فوق محسوبة منها. دوسي على يوم في الرسم عشان تشوفي حجوزاته بس.",
+    statsAllDays: "كل الأيام",
+    statsAllStatuses: "كل الحالات",
+    statsColDay: "اليوم",
+    statsColTime: "الساعة",
+    statsColStatus: "الحالة",
+    statsNoMatch: "مفيش حجوزات بالاختيار ده",
+    statsCount: (count) => `${count} حجز`,
     stepService: "الخدمة",
     stepTime: "الميعاد",
     stepDetails: "بياناتك",
@@ -672,6 +690,15 @@ export const copy: Record<Locale, Copy> = {
     statsEmpty: "No bookings this week",
     statsVsLast: (diff) => (diff > 0 ? `+${diff} vs last week` : diff < 0 ? `${diff} vs last week` : "Same as last week"),
     statsMarked: (arrived, missed) => `${arrived} arrived · ${missed} missed`,
+    statsDetails: "This week's bookings in detail",
+    statsDetailsHint: "These are the bookings the numbers and charts above are calculated from. Click a day in the chart to see only its bookings.",
+    statsAllDays: "All days",
+    statsAllStatuses: "All statuses",
+    statsColDay: "Day",
+    statsColTime: "Time",
+    statsColStatus: "Status",
+    statsNoMatch: "No bookings match this filter",
+    statsCount: (count) => `${count} bookings`,
     stepService: "Service",
     stepTime: "Time",
     stepDetails: "Your details",

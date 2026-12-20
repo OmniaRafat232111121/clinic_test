@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { CalendarCheck, CalendarDays, Clock, TrendingDown, TrendingUp, UserCheck } from "lucide-react";
 import { api, withLang } from "@/lib/api";
-import { keyOf, parseKey } from "@/lib/dates";
-import type { ClinicStats } from "@/lib/types";
+import { formatSlot, keyOf, parseKey } from "@/lib/dates";
+import { statusLabel } from "@/lib/i18n";
+import type { ClinicStats, VisitStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/components/locale";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function StatsPanel({ clinicId, onError }: { clinicId: string; onError: (caught: unknown) => void }) {
   const { locale, t } = useLocale();
   const [loaded, setLoaded] = useState<{ key: string; stats: ClinicStats } | null>(null);
+  const [pickedDay, setPickedDay] = useState("");
+  const [pickedStatus, setPickedStatus] = useState<VisitStatus | "">("");
   const key = `${clinicId}|${locale}`;
 
   useEffect(() => {
@@ -46,6 +49,8 @@ export function StatsPanel({ clinicId, onError }: { clinicId: string; onError: (
   const peak = Math.max(1, ...stats.days.map((day) => day.booked));
   const topService = Math.max(1, ...stats.services.map((service) => service.count));
   const topDoctor = Math.max(1, ...stats.doctors.map((doctor) => doctor.count));
+  const statuses = [...new Set(stats.bookings.map((row) => row.status))];
+  const rows = stats.bookings.filter((row) => (!pickedDay || row.date === pickedDay) && (!pickedStatus || row.status === pickedStatus));
 
   return (
     <div className="grid gap-4">
@@ -80,8 +85,18 @@ export function StatsPanel({ clinicId, onError }: { clinicId: string; onError: (
               <div className="flex h-56 items-end gap-2 sm:gap-4">
                 {stats.days.map((day) => {
                   const today = day.date === stats.date;
+                  const picked = day.date === pickedDay;
                   return (
-                    <div key={day.date} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                    <button
+                      key={day.date}
+                      type="button"
+                      aria-pressed={picked}
+                      onClick={() => setPickedDay(picked ? "" : day.date)}
+                      className={cn(
+                        "flex h-full flex-1 flex-col items-center justify-end gap-2 rounded-xl pt-2 transition-colors hover:bg-muted/70",
+                        picked && "bg-muted ring-2 ring-primary/30",
+                      )}
+                    >
                       <span className={cn("font-latin text-sm font-bold", today ? "text-primary" : "text-muted-foreground")}>{day.booked}</span>
                       <div
                         className={cn(
@@ -95,8 +110,8 @@ export function StatsPanel({ clinicId, onError }: { clinicId: string; onError: (
                           style={{ height: day.booked ? `${(day.arrived / day.booked) * 100}%` : 0 }}
                         />
                       </div>
-                      <span className={cn("text-xs", today ? "font-bold text-primary" : "text-muted-foreground")}>{shortDay(day.date)}</span>
-                    </div>
+                      <span className={cn("pb-1 text-xs", today ? "font-bold text-primary" : "text-muted-foreground")}>{shortDay(day.date)}</span>
+                    </button>
                   );
                 })}
               </div>
@@ -115,7 +130,93 @@ export function StatsPanel({ clinicId, onError }: { clinicId: string; onError: (
         <Ranking title={t.statsServices} rows={stats.services} top={topService} />
         <Ranking title={t.statsDoctors} rows={stats.doctors} top={topDoctor} />
       </div>
+
+      <Card className="shadow-sm">
+        <CardHeader className="border-b">
+          <CardTitle className="text-lg font-bold">{t.statsDetails}</CardTitle>
+          <CardDescription>{t.statsDetailsHint}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <Pill active={!pickedDay} onClick={() => setPickedDay("")}>{t.statsAllDays}</Pill>
+            {stats.days.map((day) => (
+              <Pill key={day.date} active={pickedDay === day.date} onClick={() => setPickedDay(day.date)}>
+                {`${shortDay(day.date)} ${shortDate(day.date)} · ${day.booked}`}
+              </Pill>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Pill active={!pickedStatus} onClick={() => setPickedStatus("")}>{t.statsAllStatuses}</Pill>
+            {statuses.map((status) => (
+              <Pill key={status} active={pickedStatus === status} onClick={() => setPickedStatus(status)}>
+                {statusLabel[locale][status]}
+              </Pill>
+            ))}
+          </div>
+          <p className="text-sm font-semibold text-muted-foreground">{t.statsCount(rows.length)}</p>
+          {rows.length ? (
+            <div className="overflow-x-auto rounded-xl border">
+              <table className="w-full min-w-[720px] text-sm">
+                <thead className="bg-muted/60 text-xs text-muted-foreground">
+                  <tr className="text-start">
+                    {[t.statsColDay, t.statsColTime, t.patient, t.serviceLabel, t.doctor, t.priceLabel, t.statsColStatus].map((label) => (
+                      <th key={label} className="px-3 py-2.5 text-start font-semibold">{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={`${row.date}-${row.id || row.time}-${row.name}`} className="border-t transition-colors hover:bg-muted/40">
+                      <td className="px-3 py-2.5 whitespace-nowrap">{`${shortDay(row.date)} ${shortDate(row.date)}`}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{formatSlot(row.time, locale)}</td>
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold">{row.name}</p>
+                        <p dir="ltr" className="font-latin text-xs text-muted-foreground rtl:text-right">{row.phone}</p>
+                      </td>
+                      <td className="px-3 py-2.5">{row.serviceName}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{row.doctorName}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{row.price}</td>
+                      <td className="px-3 py-2.5">
+                        <span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap", statusTone[row.status])}>
+                          {statusLabel[locale][row.status]}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">{t.statsNoMatch}</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+const statusTone: Record<VisitStatus, string> = {
+  new: "bg-primary/10 text-primary",
+  confirmed: "bg-sky-50 text-sky-700",
+  waiting: "bg-amber-50 text-amber-700",
+  arrived: "bg-emerald-50 text-emerald-700",
+  missed: "bg-red-50 text-red-700",
+  cancelled: "bg-muted text-muted-foreground line-through",
+};
+
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+        active ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:border-primary/40 hover:text-primary",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 

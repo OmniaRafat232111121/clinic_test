@@ -1036,6 +1036,10 @@ export function clinicStats(spec, dateKey, lang = "ar") {
     doctors: doctorsOf(spec)
       .map((doctor) => ({ id: doctor.id, name: text(doctor.name, lang), count: doctorCounts[doctor.id] || 0 }))
       .sort((a, b) => b.count - a.count),
+    bookings: byDay
+      .flatMap(({ key, list }) => list.map((item) => ({ ...presentBooking(spec, item, lang, key), date: key })))
+      .map((item) => ({ ...item, doctorName: text(doctorsOf(spec).find((doctor) => doctor.id === item.doctorId)?.name, lang) || "" }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)),
   };
 }
 

@@ -109,6 +109,7 @@ export type ClinicStats = {
   days: { date: string; booked: number; arrived: number }[];
   services: { id: string; name: string; count: number }[];
   doctors: { id: string; name: string; count: number }[];
+  bookings: (Appointment & { date: string; doctorName: string })[];
 };
 
 export type ReplyBooking = {
