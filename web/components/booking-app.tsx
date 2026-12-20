@@ -41,10 +41,6 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [staffTab, setStaffTab] = useState<"day" | "reminders" | "patients" | "report" | "settings" | "admin">("day");
   const [settingsSaved, setSettingsSaved] = useState(false);
-  const [adminSaved, setAdminSaved] = useState(false);
-  const [adminDoctors, setAdminDoctors] = useState<{ id: string; nameAr: string; nameEn: string }[]>([]);
-  const [showSeeds, setShowSeeds] = useState(true);
-  const [editingVisit, setEditingVisit] = useState<Appointment | null>(null);
   const specialtyId = spec?.id;
 
   useEffect(() => {
@@ -318,12 +314,6 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     if (pool.length && !pool.some((doctor) => doctor.id === doctorId)) setDoctorId(pool[0].id);
   }, [spec, doctorId]);
 
-  useEffect(() => {
-    if (!board?.settings.doctors) return;
-    setAdminDoctors(board.settings.doctors);
-    setShowSeeds(board.settings.showSeeds !== false);
-  }, [board]);
-
   const service = spec?.services.find((item) => item.id === serviceId) ?? null;
   const localPhone = egyptianMobile(phone);
   const selectedStop = spec?.kind === "field" ? spec.stops.find((item) => item.date === dateKey) ?? null : null;
@@ -364,6 +354,13 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     ["settings", t.staffSettings],
     ["admin", t.staffAdmin],
   ] as const;
+  const openStaffTab = (id: (typeof staffTabs)[number][0]) => {
+    if (id === "admin") {
+      window.location.assign(`/admin?clinic=${spec?.id ?? ""}`);
+      return;
+    }
+    setStaffTab(id);
+  };
   const staffTitle = staffTabs.find(([id]) => id === staffTab)?.[1] ?? t.schedule;
   const selectedDoctor = spec?.doctors?.find((doctor) => doctor.id === doctorId)?.name ?? "";
   const staffDayLabel = dateKey ? dayLabel(parseKey(dateKey), locale) : "";
@@ -384,7 +381,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               <button
                 key={id}
                 type="button"
-                onClick={() => setStaffTab(id)}
+                onClick={() => openStaffTab(id)}
                 className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition-all duration-200 ${staffTab === id ? "bg-brand text-white shadow-sm shadow-brand/25" : "text-black/70 hover:bg-brand/5 hover:text-brand"}`}
               >
                 <span>{label}</span>
@@ -454,7 +451,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               <button
                 key={id}
                 type="button"
-                onClick={() => setStaffTab(id)}
+                onClick={() => openStaffTab(id)}
                 className={chip(staffTab === id, "shrink-0")}
               >
                 {label}
@@ -1087,138 +1084,6 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     </form>
                   )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noPatients}</p>}
                 </div>
-              </div>
-            ) : null}
-            {staffTab === "admin" && board && spec ? (
-              <div className="no-print grid gap-4">
-                <p className="text-sm leading-7 text-black/70">{t.adminHint}</p>
-                <a href={`/admin?clinic=${spec.id}`} className={btn("primary", "md", "justify-self-start")}>{t.adminTitle}</a>
-                <section className="border border-black/10 bg-white p-5">
-                  <h3 className="text-lg font-bold">{t.doctorsTitle}</h3>
-                  <div className="mt-4 grid gap-3">
-                    {adminDoctors.map((doctor, index) => (
-                      <div key={doctor.id} className="grid gap-2 border border-black/10 p-3 sm:grid-cols-[1fr_1fr_auto]">
-                        <label className="grid gap-1 text-sm font-bold">
-                          {t.doctorNameAr}
-                          <input value={doctor.nameAr} onChange={(event) => setAdminDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameAr: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
-                        </label>
-                        <label className="grid gap-1 text-sm font-bold">
-                          {t.doctorNameEn}
-                          <input value={doctor.nameEn} onChange={(event) => setAdminDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameEn: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
-                        </label>
-                        <button type="button" onClick={() => setAdminDoctors((current) => current.filter((item) => item.id !== doctor.id))} className={btn("danger", "md", "self-end")}>{t.removeDoctor}</button>
-                      </div>
-                    ))}
-                  </div>
-                  <button type="button" onClick={() => setAdminDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "" }])} className={btn("outline", "md", "mt-3")}>{t.addDoctor}</button>
-                </section>
-                <section className="border border-black/10 bg-white p-5">
-                  <label className="flex items-center gap-2 text-sm font-bold">
-                    <input type="checkbox" checked={showSeeds} onChange={(event) => setShowSeeds(event.target.checked)} />
-                    {t.showSeeds}
-                  </label>
-                  <div className="mt-4 flex flex-wrap items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdminSaved(false);
-                        void api<{ specialty: Specialty }>(withLang(`/api/specialties/${spec.id}/admin`, locale), {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ lang: locale, doctors: adminDoctors, showSeeds }),
-                        }).then((result) => {
-                          setSpec(result.specialty);
-                          setAdminSaved(true);
-                          return loadDay(dateKey || "");
-                        }).catch(report);
-                      }}
-                      className={btn("primary", "lg")}
-                    >
-                      {t.saveAdmin}
-                    </button>
-                    {adminSaved ? <p className="text-sm font-bold text-brand">{t.adminSaved}</p> : null}
-                  </div>
-                </section>
-                <section className="border border-black/10 bg-white p-5">
-                  <h3 className="text-lg font-bold">{t.dayAppointments}</h3>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {(spec.doctors ?? []).map((doctor) => (
-                      <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); if (dateKey) void loadDay(dateKey).catch(report); }} className={chip(doctor.id === doctorId)}>
-                        {doctor.name}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-4 grid gap-3">
-                    {(day?.appointments ?? []).filter((item) => item.status !== "cancelled").map((visit) => (
-                      <div key={visit.id || visit.time} className="flex flex-wrap items-center justify-between gap-3 border border-black/10 p-3">
-                        <div>
-                          <p className="font-bold">{visit.name} · {formatSlot(visit.time, locale)}</p>
-                          <p className="text-sm text-black/60">{visit.serviceName}{visit.phone ? ` · ${visit.phone}` : ""}</p>
-                        </div>
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => setEditingVisit(visit)} className={btn("outline", "sm")}>{t.editAppointment}</button>
-                          {visit.id ? <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className={btn("outline", "sm")}>{t.cancelVisit}</button> : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <form
-                    key={editingVisit?.id || "new-appointment"}
-                    className="mt-4 grid gap-3 sm:grid-cols-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (!dateKey) return;
-                      const form = new FormData(event.currentTarget);
-                      const payload = {
-                        lang: locale,
-                        date: dateKey,
-                        time: String(form.get("time") || ""),
-                        doctorId: String(form.get("doctorId") || doctorId),
-                        serviceId: String(form.get("serviceId") || ""),
-                        name: String(form.get("name") || ""),
-                        phone: String(form.get("phone") || ""),
-                      };
-                      const request = editingVisit?.id
-                        ? api(withLang(`/api/specialties/${spec.id}/bookings/${editingVisit.id}`, locale), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
-                        : api(withLang(`/api/specialties/${spec.id}/bookings`, locale), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-                      void request.then(() => {
-                        setEditingVisit(null);
-                        return loadDay(dateKey);
-                      }).catch(report);
-                    }}
-                  >
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.name}
-                      <input name="name" defaultValue={editingVisit?.name || ""} className="border border-black/15 px-3 py-2 font-normal" />
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.phone}
-                      <input name="phone" defaultValue={editingVisit?.phone || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.time}
-                      <select name="time" defaultValue={editingVisit?.time || day?.slots.find((slot) => !slot.taken)?.time || ""} className="border border-black/15 px-3 py-2 font-normal">
-                        {(day?.slots ?? []).map((slot) => <option key={slot.time} value={slot.time}>{formatSlot(slot.time, locale)}</option>)}
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.doctor}
-                      <select name="doctorId" defaultValue={editingVisit?.doctorId || doctorId} className="border border-black/15 px-3 py-2 font-normal">
-                        {(spec.doctors ?? []).map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold sm:col-span-2">
-                      {t.serviceLabel}
-                      <select name="serviceId" defaultValue={editingVisit?.serviceId || spec.services[0]?.id} className="border border-black/15 px-3 py-2 font-normal">
-                        {spec.services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
-                      </select>
-                    </label>
-                    <div className="flex flex-wrap gap-2 sm:col-span-2">
-                      <button type="submit" className={btn("primary", "md")}>{editingVisit ? t.saveAppointment : t.addAppointment}</button>
-                      {editingVisit ? <button type="button" onClick={() => setEditingVisit(null)} className={btn("outline", "md")}>{t.back}</button> : null}
-                    </div>
-                  </form>
-                </section>
               </div>
             ) : null}
             {staffTab === "settings" && board ? (
