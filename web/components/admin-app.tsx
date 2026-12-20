@@ -1,11 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  CalendarDays,
+  Clock,
+  Eye,
+  EyeOff,
+  LogOut,
+  Pencil,
+  Plus,
+  Save,
+  ShieldCheck,
+  Stethoscope,
+  Trash2,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { ApiError, api, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import type { Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Toaster } from "@/components/ui/sonner";
 
 type AdminDoctor = { id: string; nameAr: string; nameEn: string; visible?: boolean };
 
@@ -15,8 +42,68 @@ type AdminPayload = {
   day: DayView | null;
 };
 
+type Option = { value: string; label: string };
+
 function codeOf(caught: unknown) {
   return caught instanceof ApiError ? caught.code : "request_failed";
+}
+
+function Field({ label, htmlFor, children, className }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("grid gap-1.5", className)}>
+      <Label htmlFor={htmlFor} className="text-xs font-semibold text-muted-foreground">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function OptionSelect({
+  name,
+  options,
+  value,
+  defaultValue,
+  onChange,
+  id,
+}: {
+  name?: string;
+  options: Option[];
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  id?: string;
+}) {
+  return (
+    <Select
+      name={name}
+      items={options}
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={(next) => onChange?.(String(next ?? ""))}
+    >
+      <SelectTrigger id={id} className="h-10 w-full bg-background">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string | number }) {
+  return (
+    <Card size="sm" className="shadow-none">
+      <CardContent className="flex items-center gap-3">
+        <div className="hidden size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary sm:flex">{icon}</div>
+        <div className="min-w-0">
+          <p className="font-latin text-xl font-bold leading-none sm:text-2xl">{value}</p>
+          <p className="mt-1 text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function AdminApp() {
@@ -40,7 +127,7 @@ export function AdminApp() {
   const [closedWeekday, setClosedWeekday] = useState("5");
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [errorCode, setErrorCode] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(false);
 
   const error = errorCode ? t.errors[errorCode] || t.errors.request_failed : "";
@@ -68,6 +155,12 @@ export function AdminApp() {
     if (!ready || unlocked || !clinicId || !code || !dateKey) return;
     void unlock();
   }, [ready, clinicId, code, unlocked, dateKey]);
+
+  function fail(caught: unknown) {
+    const next = codeOf(caught);
+    setErrorCode(next);
+    if (unlocked) toast.error(t.errors[next] || t.errors.request_failed);
+  }
 
   async function loadAdmin(nextClinic = clinicId, nextCode = code, nextDate = dateKey, nextDoctor = doctorId) {
     const query = `${withLang(`/api/specialties/${nextClinic}/admin`, locale)}&code=${encodeURIComponent(nextCode)}&date=${nextDate}${nextDoctor ? `&doctor=${encodeURIComponent(nextDoctor)}` : ""}`;
@@ -99,13 +192,23 @@ export function AdminApp() {
       sessionStorage.setItem(`clinic-desk:${clinicId}`, code.trim());
       await loadAdmin(clinicId, code.trim(), dateKey, doctorId);
     } catch (caught) {
-      setErrorCode(codeOf(caught));
+      fail(caught);
     }
+  }
+
+  function logout() {
+    sessionStorage.removeItem(`clinic-desk:${clinicId}`);
+    setUnlocked(false);
+    setCode("");
+    setSpec(null);
+    setBoard(null);
+    setDay(null);
+    setEditing(null);
   }
 
   async function saveCatalog() {
     if (!spec) return;
-    setSaved(false);
+    setSaving(true);
     try {
       await api(withLang(`/api/specialties/${spec.id}/admin`, locale), {
         method: "POST",
@@ -123,9 +226,11 @@ export function AdminApp() {
         }),
       });
       await loadAdmin(spec.id, code, dateKey, doctorId);
-      setSaved(true);
+      toast.success(t.adminSaved);
     } catch (caught) {
-      setErrorCode(codeOf(caught));
+      fail(caught);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -159,8 +264,9 @@ export function AdminApp() {
       await loadAdmin(spec.id, code, payload.date, payload.doctorId);
       setDateKey(payload.date);
       setDoctorId(payload.doctorId);
+      toast.success(t.adminSaved);
     } catch (caught) {
-      setErrorCode(codeOf(caught));
+      fail(caught);
     }
   }
 
@@ -174,230 +280,444 @@ export function AdminApp() {
       });
       await loadAdmin(spec.id, code, dateKey, doctorId);
     } catch (caught) {
-      setErrorCode(codeOf(caught));
+      fail(caught);
     }
   }
 
   const slots = board?.settings.slots || spec?.slots || [];
+  const visits = (day?.appointments ?? []).filter((item) => item.status !== "cancelled");
+  const updateDoctor = (index: number, patch: Partial<AdminDoctor>) =>
+    setDoctors((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+
+  const saveBar = (
+    <CardFooter className="justify-end gap-3">
+      <Button size="lg" className="h-10 px-5" disabled={saving} onClick={() => void saveCatalog()}>
+        <Save />
+        {t.saveAdmin}
+      </Button>
+    </CardFooter>
+  );
 
   return (
-    <div className="min-h-screen bg-[#f4f3fb] text-black">
-      <header className="border-b border-black/10 bg-white">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-muted/60 text-foreground">
+      <Toaster position="top-center" dir={locale === "ar" ? "rtl" : "ltr"} richColors />
+      <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <a href="/" className="text-xl"><Logo /></a>
-            <div className="border-s border-black/10 ps-3">
-              <p className="font-bold">{t.adminTitle}</p>
-              <p className="text-xs text-black/55">{spec?.clinic.name || t.adminPick}</p>
+            <Separator orientation="vertical" className="h-8" />
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-bold">
+                <ShieldCheck className="size-4 text-primary" />
+                {t.adminTitle}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{spec?.clinic.name || t.adminPick}</p>
             </div>
           </div>
-          <div className="flex border border-black">
-            <button type="button" onClick={() => setLocale("ar")} className={`px-3 py-2 text-sm font-bold ${locale === "ar" ? "bg-black text-white" : "bg-white"}`}>عربي</button>
-            <button type="button" onClick={() => setLocale("en")} className={`px-3 py-2 text-sm font-bold ${locale === "en" ? "bg-black text-white" : "bg-white"}`}>EN</button>
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-lg border bg-muted p-0.5">
+              {(["ar", "en"] as const).map((lang) => (
+                <Button
+                  key={lang}
+                  size="sm"
+                  variant={locale === lang ? "default" : "ghost"}
+                  onClick={() => setLocale(lang)}
+                  className="h-7 px-3"
+                >
+                  {lang === "ar" ? "عربي" : "EN"}
+                </Button>
+              ))}
+            </div>
+            {unlocked ? (
+              <Button variant="outline" size="sm" className="h-8" onClick={logout}>
+                <LogOut />
+                <span className="hidden sm:inline">{t.adminLogout}</span>
+              </Button>
+            ) : null}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-6 sm:px-6">
-        {offline ? <p className="border border-black/10 bg-white p-4 font-bold">{t.offlineTitle}. {t.offlineHint}</p> : null}
-        {error ? <p className="font-bold text-brand">{error}</p> : null}
+      <main className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-6 sm:px-6">
+        {offline ? (
+          <Card size="sm" className="border-destructive/30 bg-destructive/5 shadow-none">
+            <CardContent className="flex items-center gap-3 text-sm">
+              <WifiOff className="size-4 text-destructive" />
+              <span className="font-semibold">{t.offlineTitle}.</span>
+              <span className="text-muted-foreground">{t.offlineHint}</span>
+            </CardContent>
+          </Card>
+        ) : null}
 
         {!unlocked ? (
-          <section className="max-w-lg border border-black/10 bg-white p-5">
-            <h1 className="text-2xl font-bold">{t.adminTitle}</h1>
-            <p className="mt-2 text-sm leading-7 text-black/70">{t.adminPick}</p>
-            <div className="mt-4 grid gap-2">
-              {clinics.map((clinic) => (
-                <button
-                  key={clinic.id}
-                  type="button"
-                  onClick={() => setClinicId(clinic.id)}
-                  className={`border px-4 py-3 text-start font-bold ${clinic.id === clinicId ? "border-brand bg-brand/10" : "border-black/15"}`}
-                >
-                  {clinic.label}
-                  <span className="mt-1 block text-sm font-normal text-black/60">{clinic.area}</span>
-                </button>
-              ))}
-            </div>
-            <label className="mt-4 grid gap-1 text-sm font-bold">
-              {t.deskTitle}
-              <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-            </label>
-            <button type="button" onClick={() => void unlock()} className="mt-4 bg-brand px-5 py-3 font-bold text-white">{t.adminOpen}</button>
-          </section>
+          <Card className="mx-auto mt-6 w-full max-w-md shadow-sm">
+            <CardHeader>
+              <div className="mb-2 flex size-11 items-center justify-center rounded-xl bg-secondary text-primary">
+                <ShieldCheck className="size-5" />
+              </div>
+              <CardTitle className="text-xl font-bold">{t.adminTitle}</CardTitle>
+              <CardDescription>{t.adminPick}</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="grid gap-2">
+                {clinics.map((clinic) => {
+                  const active = clinic.id === clinicId;
+                  return (
+                    <button
+                      key={clinic.id}
+                      type="button"
+                      onClick={() => setClinicId(clinic.id)}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-start transition-colors",
+                        active ? "border-primary bg-secondary ring-2 ring-primary/15" : "hover:bg-muted",
+                      )}
+                    >
+                      <span>
+                        <span className="block font-semibold">{clinic.label}</span>
+                        <span className="block text-xs text-muted-foreground">{clinic.area}</span>
+                      </span>
+                      <span className={cn("size-4 shrink-0 rounded-full border-2", active ? "border-primary bg-primary shadow-[inset_0_0_0_2px_white]" : "border-input")} />
+                    </button>
+                  );
+                })}
+              </div>
+              <Field label={t.deskTitle} htmlFor="desk-code">
+                <Input
+                  id="desk-code"
+                  type="password"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void unlock();
+                  }}
+                  inputMode="numeric"
+                  dir="ltr"
+                  className="font-latin h-10 text-center tracking-[0.4em]"
+                />
+              </Field>
+              {error ? <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{error}</p> : null}
+              <Button size="lg" className="h-10" disabled={!clinicId || !code.trim()} onClick={() => void unlock()}>
+                {t.adminOpen}
+              </Button>
+            </CardContent>
+          </Card>
         ) : spec && board ? (
           <>
-            <p className="text-sm leading-7 text-black/70">{t.adminHint}</p>
-
-            <section className="border border-black/10 bg-white p-5">
-              <h2 className="text-lg font-bold">{t.doctorsTitle}</h2>
-              <div className="mt-4 grid gap-3">
-                {doctors.map((doctor, index) => (
-                  <div key={doctor.id} className="grid gap-2 border border-black/10 p-3 lg:grid-cols-[1fr_1fr_auto_auto]">
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.doctorNameAr}
-                      <input value={doctor.nameAr} onChange={(event) => setDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameAr: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.doctorNameEn}
-                      <input value={doctor.nameEn} onChange={(event) => setDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameEn: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
-                    </label>
-                    <label className="flex items-end gap-2 pb-2 text-sm font-bold">
-                      <input type="checkbox" checked={doctor.visible !== false} onChange={(event) => setDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, visible: event.target.checked } : item))} />
-                      {t.doctorVisible}
-                    </label>
-                    <button type="button" onClick={() => setDoctors((current) => current.filter((item) => item.id !== doctor.id))} className="self-end border border-black px-3 py-2 text-sm font-bold">{t.removeDoctor}</button>
-                  </div>
-                ))}
-              </div>
-              <button type="button" onClick={() => setDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "", visible: true }])} className="mt-3 border border-black px-4 py-2 text-sm font-bold">{t.addDoctor}</button>
-            </section>
-
-            <section className="border border-black/10 bg-white p-5">
-              <h2 className="text-lg font-bold">{t.hours}</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.openTime}
-                  <input value={open} onChange={(event) => setOpen(event.target.value)} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.closeTime}
-                  <input value={close} onChange={(event) => setClose(event.target.value)} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.slotStep}
-                  <input value={step} onChange={(event) => setStep(event.target.value)} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                </label>
-              </div>
-              {spec.kind === "field" ? null : (
-                <label className="mt-4 grid max-w-xs gap-1 text-sm font-bold">
-                  {t.closedDay}
-                  <select value={closedWeekday} onChange={(event) => setClosedWeekday(event.target.value)} className="border border-black/15 px-3 py-2 font-normal">
-                    {[0, 1, 2, 3, 4, 5, 6].map((dayIndex) => <option key={dayIndex} value={dayIndex}>{weekdayByIndex(dayIndex, locale)}</option>)}
-                  </select>
-                </label>
-              )}
-              <h3 className="mt-6 font-bold">{t.shownSlots}</h3>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {slots.map((time) => {
-                  const hidden = hiddenSlots.includes(time);
-                  return (
-                    <button
-                      key={time}
-                      type="button"
-                      onClick={() => setHiddenSlots((current) => hidden ? current.filter((item) => item !== time) : [...current, time])}
-                      className={`border px-3 py-2 text-sm font-bold ${hidden ? "border-black/15 text-black/40" : "border-brand bg-brand/10"}`}
-                    >
-                      {formatSlot(time, locale)}
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="mt-4 flex items-center gap-2 text-sm font-bold">
-                <input type="checkbox" checked={showSeeds} onChange={(event) => setShowSeeds(event.target.checked)} />
-                {t.showSeeds}
-              </label>
-              <div className="mt-4 flex flex-wrap items-center gap-4">
-                <button type="button" onClick={() => void saveCatalog()} className="bg-brand px-5 py-3 font-bold text-white">{t.saveAdmin}</button>
-                {saved ? <p className="text-sm font-bold text-brand">{t.adminSaved}</p> : null}
-              </div>
-            </section>
-
-            <section className="border border-black/10 bg-white p-5">
-              <h2 className="text-lg font-bold">{t.dayAppointments}</h2>
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {days.map((date) => {
-                  const key = keyOf(date);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setDateKey(key);
-                        void loadAdmin(spec.id, code, key, doctorId).catch((caught) => setErrorCode(codeOf(caught)));
-                      }}
-                      className={`border px-3 py-3 text-center ${key === dateKey ? "border-brand bg-brand/10" : "border-black/15"}`}
-                    >
-                      <strong className="block text-xl">{date.getDate()}</strong>
-                      <span className="text-sm text-black/70">{weekdayName(date, locale)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {spec.doctors.map((doctor) => (
-                  <button
-                    key={doctor.id}
-                    type="button"
-                    onClick={() => {
-                      setDoctorId(doctor.id);
-                      void loadAdmin(spec.id, code, dateKey, doctor.id).catch((caught) => setErrorCode(codeOf(caught)));
-                    }}
-                    className={`border px-3 py-2 text-sm font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}
-                  >
-                    {doctor.name}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 text-sm text-black/60">{dayLabel(parseKey(dateKey), locale)}</p>
-              <div className="mt-4 grid gap-3">
-                {(day?.appointments ?? []).filter((item) => item.status !== "cancelled").map((visit) => (
-                  <div key={visit.id || visit.time} className="flex flex-wrap items-center justify-between gap-3 border border-black/10 p-3">
-                    <div>
-                      <p className="font-bold">{visit.name} · {formatSlot(visit.time, locale)}</p>
-                      <p className="text-sm text-black/60">{visit.serviceName}{visit.phone ? ` · ${visit.phone}` : ""}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => setEditing(visit)} className="border border-black px-3 py-2 text-xs font-bold">{t.editAppointment}</button>
-                      {visit.id ? <button type="button" onClick={() => void cancelVisit(visit.id)} className="border border-black px-3 py-2 text-xs font-bold">{t.cancelVisit}</button> : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <form
-                key={editing?.id || "new-appointment"}
-                className="mt-4 grid gap-3 sm:grid-cols-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveVisit(new FormData(event.currentTarget));
-                }}
-              >
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.name}
-                  <input name="name" defaultValue={editing?.name || ""} className="border border-black/15 px-3 py-2 font-normal" />
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.phone}
-                  <input name="phone" defaultValue={editing?.phone || ""} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.when}
-                  <input name="date" type="date" defaultValue={editing ? dateKey : dateKey} className="border border-black/15 px-3 py-2 font-normal" />
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.time}
-                  <select name="time" defaultValue={editing?.time || day?.slots.find((slot) => !slot.taken)?.time || ""} className="border border-black/15 px-3 py-2 font-normal">
-                    {(day?.slots ?? []).map((slot) => <option key={slot.time} value={slot.time}>{formatSlot(slot.time, locale)}</option>)}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.doctor}
-                  <select name="doctorId" defaultValue={editing?.doctorId || doctorId} className="border border-black/15 px-3 py-2 font-normal">
-                    {spec.doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-bold">
-                  {t.serviceLabel}
-                  <select name="serviceId" defaultValue={editing?.serviceId || spec.services[0]?.id} className="border border-black/15 px-3 py-2 font-normal">
-                    {spec.services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
-                  </select>
-                </label>
-                <div className="flex flex-wrap gap-2 sm:col-span-2">
-                  <button type="submit" className="bg-brand px-4 py-2 text-sm font-bold text-white">{editing ? t.saveAppointment : t.addAppointment}</button>
-                  {editing ? <button type="button" onClick={() => setEditing(null)} className="border border-black px-4 py-2 text-sm font-bold">{t.back}</button> : null}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl font-bold">{spec.clinic.name}</h1>
+                  <Badge variant="secondary">{spec.label}</Badge>
                 </div>
-              </form>
-            </section>
+                <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.adminHint}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <Stat icon={<Stethoscope className="size-5" />} label={t.statDoctors} value={doctors.filter((doctor) => doctor.visible !== false).length} />
+              <Stat icon={<Clock className="size-5" />} label={t.statSlots} value={`${slots.length - hiddenSlots.filter((time) => slots.includes(time)).length}/${slots.length}`} />
+              <Stat icon={<CalendarDays className="size-5" />} label={t.statBooked} value={visits.length} />
+            </div>
+
+            <Tabs defaultValue="doctors" className="gap-4">
+              <TabsList className="h-10 w-full sm:w-fit">
+                <TabsTrigger value="doctors" className="px-4"><Stethoscope />{t.doctorsTitle}</TabsTrigger>
+                <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
+                <TabsTrigger value="appointments" className="px-4"><CalendarDays />{t.dayAppointments}</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="doctors">
+                <Card className="shadow-sm">
+                  <CardHeader className="border-b">
+                    <CardTitle className="text-lg font-bold">{t.doctorsTitle}</CardTitle>
+                    <CardDescription>{t.doctorVisible}</CardDescription>
+                    <CardAction>
+                      <Button
+                        variant="outline"
+                        onClick={() => setDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "", visible: true }])}
+                      >
+                        <Plus />
+                        {t.addDoctor}
+                      </Button>
+                    </CardAction>
+                  </CardHeader>
+                  <CardContent className="grid gap-3">
+                    {doctors.map((doctor, index) => {
+                      const visible = doctor.visible !== false;
+                      const initial = (locale === "ar" ? doctor.nameAr : doctor.nameEn).replace(/^(د\.|dr\.?)\s*/i, "").trim().charAt(0) || "؟";
+                      return (
+                        <div
+                          key={doctor.id}
+                          className={cn(
+                            "grid items-end gap-3 rounded-xl border p-4 transition-opacity md:grid-cols-[auto_1fr_1fr_auto_auto]",
+                            !visible && "bg-muted/50 opacity-70",
+                          )}
+                        >
+                          <div className="flex size-10 items-center justify-center self-center rounded-full bg-secondary font-bold text-primary">{initial}</div>
+                          <Field label={t.doctorNameAr} htmlFor={`ar-${doctor.id}`}>
+                            <Input id={`ar-${doctor.id}`} dir="rtl" className="h-10" value={doctor.nameAr} onChange={(event) => updateDoctor(index, { nameAr: event.target.value })} />
+                          </Field>
+                          <Field label={t.doctorNameEn} htmlFor={`en-${doctor.id}`}>
+                            <Input id={`en-${doctor.id}`} dir="ltr" className="font-latin h-10" value={doctor.nameEn} onChange={(event) => updateDoctor(index, { nameEn: event.target.value })} />
+                          </Field>
+                          <label className="flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium">
+                            <Switch checked={visible} onCheckedChange={(checked) => updateDoctor(index, { visible: checked })} />
+                            {visible ? <Eye className="size-4 text-primary" /> : <EyeOff className="size-4 text-muted-foreground" />}
+                          </label>
+                          <Button
+                            variant="destructive"
+                            size="icon-lg"
+                            className="size-10"
+                            aria-label={t.removeDoctor}
+                            title={t.removeDoctor}
+                            onClick={() => setDoctors((current) => current.filter((item) => item.id !== doctor.id))}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                  {saveBar}
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="hours">
+                <Card className="shadow-sm">
+                  <CardHeader className="border-b">
+                    <CardTitle className="text-lg font-bold">{t.hours}</CardTitle>
+                    <CardDescription>{t.slotsHint}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-6">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <Field label={t.openTime} htmlFor="open-time">
+                        <Input id="open-time" value={open} onChange={(event) => setOpen(event.target.value)} dir="ltr" className="font-latin h-10" />
+                      </Field>
+                      <Field label={t.closeTime} htmlFor="close-time">
+                        <Input id="close-time" value={close} onChange={(event) => setClose(event.target.value)} dir="ltr" className="font-latin h-10" />
+                      </Field>
+                      <Field label={t.slotStep} htmlFor="slot-step">
+                        <Input id="slot-step" value={step} onChange={(event) => setStep(event.target.value)} dir="ltr" inputMode="numeric" className="font-latin h-10" />
+                      </Field>
+                      {spec.kind === "field" ? null : (
+                        <Field label={t.closedDay} htmlFor="closed-day">
+                          <OptionSelect
+                            id="closed-day"
+                            value={closedWeekday}
+                            onChange={setClosedWeekday}
+                            options={[0, 1, 2, 3, 4, 5, 6].map((dayIndex) => ({ value: String(dayIndex), label: weekdayByIndex(dayIndex, locale) }))}
+                          />
+                        </Field>
+                      )}
+                    </div>
+
+                    <Separator />
+
+                    <div>
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <h3 className="font-bold">{t.shownSlots}</h3>
+                        <Badge variant="outline" className="font-latin">{slots.length - hiddenSlots.filter((time) => slots.includes(time)).length}/{slots.length}</Badge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
+                        {slots.map((time) => {
+                          const hidden = hiddenSlots.includes(time);
+                          return (
+                            <button
+                              key={time}
+                              type="button"
+                              aria-pressed={!hidden}
+                              onClick={() => setHiddenSlots((current) => (hidden ? current.filter((item) => item !== time) : [...current, time]))}
+                              className={cn(
+                                "flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors",
+                                hidden
+                                  ? "border-dashed bg-muted/40 text-muted-foreground line-through decoration-muted-foreground/50"
+                                  : "border-primary/30 bg-secondary text-secondary-foreground hover:border-primary",
+                              )}
+                            >
+                              {hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                              {formatSlot(time, locale)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="flex items-center justify-between gap-4 rounded-xl border bg-muted/40 p-4">
+                      <span className="text-sm font-semibold">{t.showSeeds}</span>
+                      <Switch checked={showSeeds} onCheckedChange={(checked) => setShowSeeds(checked)} />
+                    </label>
+                  </CardContent>
+                  {saveBar}
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="appointments">
+                <div className="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+                  <Card className="shadow-sm">
+                    <CardHeader className="border-b">
+                      <CardTitle className="text-lg font-bold">{t.dayAppointments}</CardTitle>
+                      <CardDescription>{dateKey ? dayLabel(parseKey(dateKey), locale) : ""}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-4">
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {days.map((date) => {
+                          const key = keyOf(date);
+                          const active = key === dateKey;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => {
+                                setDateKey(key);
+                                void loadAdmin(spec.id, code, key, doctorId).catch(fail);
+                              }}
+                              className={cn(
+                                "flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 transition-colors",
+                                active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:bg-muted",
+                              )}
+                            >
+                              <span className={cn("text-xs", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{weekdayName(date, locale)}</span>
+                              <strong className="font-latin text-xl leading-tight">{date.getDate()}</strong>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {spec.doctors.map((doctor) => (
+                          <Button
+                            key={doctor.id}
+                            size="sm"
+                            variant={doctor.id === doctorId ? "secondary" : "outline"}
+                            className={cn("h-8 rounded-full px-3", doctor.id === doctorId && "border-primary/40")}
+                            onClick={() => {
+                              setDoctorId(doctor.id);
+                              void loadAdmin(spec.id, code, dateKey, doctor.id).catch(fail);
+                            }}
+                          >
+                            <Stethoscope />
+                            {doctor.name}
+                          </Button>
+                        ))}
+                      </div>
+
+                      <Separator />
+
+                      {visits.length ? (
+                        <ul className="grid gap-2">
+                          {visits.map((visit) => (
+                            <li
+                              key={visit.id || visit.time}
+                              className={cn(
+                                "flex flex-wrap items-center gap-3 rounded-xl border p-3 transition-colors",
+                                editing?.id && editing.id === visit.id ? "border-primary bg-secondary/60" : "bg-background",
+                              )}
+                            >
+                              <div className="flex h-12 min-w-16 flex-col items-center justify-center rounded-lg bg-secondary px-2 text-secondary-foreground">
+                                <span className="text-sm font-bold">{formatSlot(visit.time, locale)}</span>
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-semibold">{visit.name}</p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {visit.serviceName}
+                                  {visit.phone ? (
+                                    <>
+                                      <span className="mx-1.5">·</span>
+                                      <span className="font-latin" dir="ltr">{visit.phone}</span>
+                                    </>
+                                  ) : null}
+                                </p>
+                              </div>
+                              <div className="flex gap-1.5">
+                                <Button variant="outline" size="sm" onClick={() => setEditing(visit)}>
+                                  <Pencil />
+                                  {t.editAppointment}
+                                </Button>
+                                {visit.id ? (
+                                  <Button variant="destructive" size="sm" onClick={() => void cancelVisit(visit.id)}>
+                                    <X />
+                                    {t.cancelVisit}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
+                          <CalendarDays className="size-6" />
+                          {t.noAppointments}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="shadow-sm lg:sticky lg:top-20">
+                    <CardHeader className="border-b">
+                      <CardTitle className="flex items-center gap-2 text-lg font-bold">
+                        {editing ? <Pencil className="size-4 text-primary" /> : <Plus className="size-4 text-primary" />}
+                        {editing ? t.editAppointment : t.addAppointment}
+                      </CardTitle>
+                      {editing ? <CardDescription>{editing.name} · {formatSlot(editing.time, locale)}</CardDescription> : null}
+                    </CardHeader>
+                    <CardContent>
+                      <form
+                        key={`${editing?.id || "new-appointment"}-${dateKey}-${doctorId}`}
+                        className="grid gap-4"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void saveVisit(new FormData(event.currentTarget));
+                        }}
+                      >
+                        <Field label={t.name} htmlFor="visit-name">
+                          <Input id="visit-name" name="name" required defaultValue={editing?.name || ""} className="h-10" />
+                        </Field>
+                        <Field label={t.phone} htmlFor="visit-phone">
+                          <Input id="visit-phone" name="phone" defaultValue={editing?.phone || ""} dir="ltr" inputMode="tel" className="font-latin h-10" />
+                        </Field>
+                        <div className="grid grid-cols-2 gap-3">
+                          <Field label={t.visitDate} htmlFor="visit-date">
+                            <Input id="visit-date" name="date" type="date" defaultValue={dateKey} dir="ltr" className="font-latin h-10" />
+                          </Field>
+                          <Field label={t.time}>
+                            <OptionSelect
+                              name="time"
+                              defaultValue={editing?.time || day?.slots.find((slot) => !slot.taken)?.time || day?.slots[0]?.time || ""}
+                              options={(day?.slots ?? []).map((slot) => ({ value: slot.time, label: formatSlot(slot.time, locale) }))}
+                            />
+                          </Field>
+                        </div>
+                        <Field label={t.doctor}>
+                          <OptionSelect
+                            name="doctorId"
+                            defaultValue={editing?.doctorId || doctorId}
+                            options={spec.doctors.map((doctor) => ({ value: doctor.id, label: doctor.name }))}
+                          />
+                        </Field>
+                        <Field label={t.serviceLabel}>
+                          <OptionSelect
+                            name="serviceId"
+                            defaultValue={editing?.serviceId || spec.services[0]?.id}
+                            options={spec.services.map((service) => ({ value: service.id, label: service.name }))}
+                          />
+                        </Field>
+                        <div className="flex gap-2 pt-1">
+                          <Button type="submit" size="lg" className="h-10 flex-1">
+                            <Save />
+                            {editing ? t.saveAppointment : t.addAppointment}
+                          </Button>
+                          {editing ? (
+                            <Button type="button" variant="outline" size="lg" className="h-10" onClick={() => setEditing(null)}>
+                              {t.back}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </form>
+                    </CardContent>
+                  </Card>
+                </div>
+              </TabsContent>
+            </Tabs>
           </>
         ) : null}
       </main>

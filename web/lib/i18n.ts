@@ -146,6 +146,13 @@ export type Copy = {
   addAppointment: string;
   editAppointment: string;
   saveAppointment: string;
+  adminLogout: string;
+  visitDate: string;
+  statDoctors: string;
+  statSlots: string;
+  statBooked: string;
+  noAppointments: string;
+  slotsHint: string;
   servicesCount: (count: number) => string;
   minutes: (count: number) => string;
   eyebrow: (label: string, area: string) => string;
@@ -300,6 +307,13 @@ export const copy: Record<Locale, Copy> = {
     addAppointment: "ضيفي ميعاد",
     editAppointment: "عدّلي",
     saveAppointment: "احفظ الميعاد",
+    adminLogout: "خروج",
+    visitDate: "اليوم",
+    statDoctors: "دكاترة ظاهرين",
+    statSlots: "مواعيد ظاهرة",
+    statBooked: "حجوزات اليوم",
+    noAppointments: "مفيش حجوزات في اليوم ده",
+    slotsHint: "دوسي على الميعاد عشان تخفيه أو تظهريه للمرضى",
     servicesCount: (count) => `${count} خدمات`,
     minutes: (count) => `${count} دقيقة`,
     eyebrow: (label, area) => `نموذج · ${label} · ${area}`,
@@ -469,6 +483,13 @@ export const copy: Record<Locale, Copy> = {
     addAppointment: "Add appointment",
     editAppointment: "Edit",
     saveAppointment: "Save appointment",
+    adminLogout: "Sign out",
+    visitDate: "Date",
+    statDoctors: "Visible doctors",
+    statSlots: "Visible slots",
+    statBooked: "Booked this day",
+    noAppointments: "No bookings on this day",
+    slotsHint: "Tap a slot to hide or show it to patients",
     servicesCount: (count) => `${count} services`,
     minutes: (count) => `${count} min`,
     eyebrow: (label, area) => `Demo · ${label} · ${area}`,
