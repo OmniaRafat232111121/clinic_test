@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
 import type { Locale } from "@/lib/i18n";
+import { btn, segment, segmentGroup } from "@/lib/buttons";
 
 const page = {
   ar: {
@@ -194,14 +195,14 @@ export function Landing() {
             ))}
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex border border-black">
-              <button type="button" onClick={() => setLocale("ar")} className={`px-2 py-2 text-sm font-bold sm:px-3 ${locale === "ar" ? "bg-black text-white" : "bg-white"}`}>عربي</button>
-              <button type="button" onClick={() => setLocale("en")} className={`px-2 py-2 text-sm font-bold sm:px-3 ${locale === "en" ? "bg-black text-white" : "bg-white"}`}>EN</button>
+            <div className={segmentGroup}>
+              <button type="button" onClick={() => setLocale("ar")} className={segment(locale === "ar")}>عربي</button>
+              <button type="button" onClick={() => setLocale("en")} className={segment(locale === "en")}>EN</button>
             </div>
-            <a href="/clinics" className="hidden bg-brand px-3 py-2 text-sm font-bold text-white transition hover:bg-brand-dark sm:inline-flex sm:px-5 sm:py-3 sm:text-base">{copy.try}</a>
+            <a href="/clinics" className={btn("primary", "md", "hidden sm:inline-flex")}>{copy.try}</a>
             <button
               type="button"
-              className="grid h-10 w-10 place-items-center border border-black lg:hidden"
+              className={btn("outline", "md", "size-10 px-0 lg:hidden")}
               aria-expanded={menuOpen}
               aria-label={menuOpen ? copy.close : copy.menu}
               onClick={() => setMenuOpen((open) => !open)}
@@ -221,7 +222,7 @@ export function Landing() {
                 {item.label}
               </a>
             ))}
-            <a href="/clinics" onClick={closeMenu} className="mt-3 mb-2 block bg-brand px-4 py-3 text-center font-bold text-white">
+            <a href="/clinics" onClick={closeMenu} className={btn("primary", "lg", "mt-3 mb-2 flex w-full")}>
               {copy.try}
             </a>
           </nav>
@@ -235,8 +236,8 @@ export function Landing() {
               <h1 className="mt-2 max-w-full text-4xl font-bold leading-[1.15] lg:text-5xl">{copy.title}</h1>
               <p className="mt-4 max-w-full text-lg leading-7 text-black/70">{copy.lead}</p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                <a href="/clinics" className="inline-flex bg-brand px-6 py-3 font-bold text-white transition hover:bg-brand-dark">{copy.try}</a>
-                <a href="#specialties" className="inline-flex border border-black px-6 py-3 font-bold transition hover:bg-black hover:text-white">{copy.clinicsTitle}</a>
+                <a href="/clinics" className={btn("primary", "lg")}>{copy.try}</a>
+                <a href="#specialties" className={btn("outline", "lg")}>{copy.clinicsTitle}</a>
               </div>
             </div>
           </div>
@@ -255,7 +256,7 @@ export function Landing() {
                       <td className="truncate px-3 py-3 sm:px-4">{row[1]}</td>
                       <td className="hidden truncate px-4 py-3 sm:table-cell">{row[2]}</td>
                       <td className="w-[22%] px-3 py-3 sm:px-4">
-                        <span className={row[3] === "فاضي" || row[3] === "Open" ? "text-xs font-bold text-black/45" : "bg-brand px-2 py-1 text-xs font-bold text-white"}>{row[3]}</span>
+                        <span className={row[3] === "فاضي" || row[3] === "Open" ? "text-xs font-bold text-black/45" : "rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white"}>{row[3]}</span>
                       </td>
                     </tr>
                   ))}
@@ -356,8 +357,8 @@ export function Landing() {
               <p className="mt-2 text-lg leading-7 text-white/90">{copy.ctaLead}</p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <a href="/clinics" className="bg-black px-6 py-3 font-bold text-white transition hover:bg-white hover:text-black">{copy.try}</a>
-              <a href="#specialties" className="border border-white px-6 py-3 font-bold transition hover:bg-white hover:text-black">{copy.clinicsTitle}</a>
+              <a href="/clinics" className={btn("dark", "lg")}>{copy.try}</a>
+              <a href="#specialties" className={btn("light", "lg")}>{copy.clinicsTitle}</a>
             </div>
           </div>
         </section>
@@ -374,7 +375,7 @@ export function Landing() {
                 <a key={item.href} href={item.href} className="text-white/80 transition hover:text-white">{item.label}</a>
               ))}
             </nav>
-              <a href="/clinics" className="bg-brand px-5 py-3 font-bold text-white transition hover:bg-brand-dark">{copy.try}</a>
+              <a href="/clinics" className={btn("primary", "lg")}>{copy.try}</a>
               <a href="/admin" className="text-sm font-bold text-white/80 transition hover:text-white">{locale === "ar" ? "لوحة الأدمن" : "Admin panel"}</a>
           </div>
         </div>

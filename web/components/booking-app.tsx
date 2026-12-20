@@ -6,6 +6,7 @@ import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, we
 import { statusLabel } from "@/lib/i18n";
 import { egyptianMobile, whatsAppLink } from "@/lib/phone";
 import type { Appointment, BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
+import { btn, chip, segment, segmentGroup, tile } from "@/lib/buttons";
 import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
 
@@ -367,7 +368,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 key={id}
                 type="button"
                 onClick={() => setStaffTab(id)}
-                className={`flex items-center justify-between gap-2 px-3 py-2 text-start text-sm font-bold ${staffTab === id ? "bg-brand text-white" : "text-black/70 hover:bg-black/5"}`}
+                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition-all duration-200 ${staffTab === id ? "bg-brand text-white shadow-sm shadow-brand/25" : "text-black/70 hover:bg-brand/5 hover:text-brand"}`}
               >
                 <span>{label}</span>
                 {id === "reminders" && dueReminderCount ? (
@@ -385,11 +386,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 setPhone("");
                 go(spec.kind === "field" ? "stops" : "services");
               }}
-              className="bg-brand px-3 py-2 text-sm font-bold text-white"
+              className={btn("primary", "md")}
             >
               {t.newBooking}
             </button>
-            <div className="flex border border-black">
+            <div className={segmentGroup}>
               <LangButton active={locale === "ar"} onClick={() => setLocale("ar")}>عربي</LangButton>
               <LangButton active={locale === "en"} onClick={() => setLocale("en")}>EN</LangButton>
             </div>
@@ -410,7 +411,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               </p>
             </div>
             {staffTab === "day" ? (
-              <button type="button" onClick={() => window.print()} className="hidden border border-black px-4 py-2 text-sm font-bold lg:inline">{t.printDay}</button>
+              <button type="button" onClick={() => window.print()} className={btn("outline", "md", "hidden lg:inline-flex")}>{t.printDay}</button>
             ) : null}
             <div className="flex items-center gap-2 lg:hidden">
               <button
@@ -421,11 +422,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   setPhone("");
                   go(spec.kind === "field" ? "stops" : "services");
                 }}
-                className="border border-black/15 px-3 py-2 text-xs font-bold"
+                className={btn("primary", "sm")}
               >
                 {t.booking}
               </button>
-              <div className="flex border border-black">
+              <div className={segmentGroup}>
                 <LangButton active={locale === "ar"} onClick={() => setLocale("ar")}>عربي</LangButton>
                 <LangButton active={locale === "en"} onClick={() => setLocale("en")}>EN</LangButton>
               </div>
@@ -437,7 +438,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 key={id}
                 type="button"
                 onClick={() => setStaffTab(id)}
-                className={`shrink-0 px-3 py-2 text-sm font-bold ${staffTab === id ? "bg-brand text-white" : "border border-black/15 bg-white"}`}
+                className={chip(staffTab === id, "shrink-0")}
               >
                 {label}
                 {id === "reminders" && dueReminderCount ? ` · ${dueReminderCount}` : ""}
@@ -479,7 +480,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 )}
               </nav>
             ) : null}
-            <div className="flex border border-black">
+            <div className={segmentGroup}>
               <LangButton active={locale === "ar"} onClick={() => setLocale("ar")}>عربي</LangButton>
               <LangButton active={locale === "en"} onClick={() => setLocale("en")}>EN</LangButton>
             </div>
@@ -541,7 +542,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       void navigator.clipboard.writeText(url);
                       setLinkCopied(item.id);
                     }}
-                    className="w-full border-t border-black/10 px-5 py-3 text-start text-sm font-bold text-brand"
+                    className="w-full border-t border-black/10 px-5 py-3 text-start text-sm font-semibold text-brand transition-colors hover:bg-brand/5"
                   >
                     {linkCopied === item.id ? t.linkCopied : t.patientLink}
                   </button>
@@ -566,7 +567,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       setTime(null);
                       go("services");
                     }}
-                    className={`overflow-hidden border text-start ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                    className={tile(selected, "overflow-hidden text-start")}
                   >
                     <img src={clinicPhoto(stop.id)} alt="" className="aspect-[16/9] w-full object-cover" />
                     <div className="p-5">
@@ -592,11 +593,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     key={item.id}
                     type="button"
                     onClick={() => setServiceId(item.id)}
-                    className={`border p-5 text-start transition ${selected ? "border-brand bg-brand/10" : "border-black/10 bg-white hover:border-brand"}`}
+                    className={tile(selected, "p-5 text-start")}
                   >
                     <div className="flex items-start justify-between gap-4">
                       <span className="text-lg font-bold">{item.name}</span>
-                      <span className="shrink-0 bg-brand px-2 py-1 text-xs font-bold text-white">{item.price}</span>
+                      <span className="shrink-0 rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">{item.price}</span>
                     </div>
                     <p className="mt-3 leading-7 text-sm text-black/70">{item.detail}</p>
                     <p className="mt-4 text-sm font-bold text-brand">{t.minutes(item.minutes)}</p>
@@ -625,7 +626,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       setTime(null);
                       void loadDay(key).catch(report);
                     }}
-                    className={`border px-3 py-4 text-center disabled:opacity-40 ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                    className={tile(selected, "px-3 py-4 text-center")}
                   >
                     <strong className="block text-2xl">{date.getDate()}</strong>
                     <span className="mt-1 block text-sm text-black/70">{isClosed ? t.off : weekdayName(date, locale)}</span>
@@ -635,7 +636,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
             </div>}
             <div className="mb-4 mt-6 flex flex-wrap gap-2">
               {(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => (
-                <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }} className={chip(doctor.id === doctorId)}>
                   {doctor.name}
                 </button>
               ))}
@@ -650,7 +651,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     type="button"
                     disabled={slot.blocked}
                     onClick={() => { setWaitMode(Boolean(slot.taken)); setTime(slot.time); }}
-                    className={`border px-3 py-4 text-center font-bold disabled:opacity-40 ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                    className={tile(selected, "px-3 py-4 text-center font-bold")}
                   >
                     <span className="block">{formatSlot(slot.time, locale)}</span>
                     <small className="mt-1 block text-xs font-bold text-black/60">
@@ -723,7 +724,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   href={whatsAppLink(phone, `${reminder}\n${window.location.origin}/reply?clinic=${spec.id}&booking=${bookingId}`)}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-4 inline-block bg-brand px-4 py-2 text-sm font-bold text-white"
+                  className={btn("primary", "md", "mt-4")}
                 >
                   {t.openWhatsApp}
                 </a>
@@ -743,7 +744,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               autoComplete="off"
               className="font-latin w-full border border-black/15 px-4 py-3 text-left text-base outline-none focus:border-brand"
             />
-            <button type="button" onClick={() => void unlockDesk().catch(report)} className="mt-4 bg-brand px-5 py-3 font-bold text-white">
+            <button type="button" onClick={() => void unlockDesk().catch(report)} className={btn("primary", "lg", "mt-4")}>
               {t.deskAction}
             </button>
           </section>
@@ -764,7 +765,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     </span>
                   </div>
                   {item.due ? (
-                    <button type="button" onClick={() => void sendReminder(item).catch(report)} className="bg-brand px-4 py-2 text-sm font-bold text-white">
+                    <button type="button" onClick={() => void sendReminder(item).catch(report)} className={btn("primary", "md")}>
                       {t.sendWhatsApp}
                     </button>
                   ) : (
@@ -792,7 +793,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                         key={stop.date}
                         type="button"
                         onClick={() => void loadDay(stop.date).catch(report)}
-                        className={`border px-3 py-4 text-start ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                        className={tile(selected, "px-3 py-4 text-start")}
                       >
                         <strong className="block text-lg">{stop.place}</strong>
                         <span className="mt-1 block text-sm text-black/70">{dayLabel(parseKey(stop.date), locale)}</span>
@@ -807,7 +808,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                         key={key}
                         type="button"
                         onClick={() => void loadDay(key).catch(report)}
-                        className={`border px-3 py-4 text-center ${selected ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}
+                        className={tile(selected, "px-3 py-4 text-center")}
                       >
                         <strong className="block text-2xl">{date.getDate()}</strong>
                         <span className="mt-1 block text-sm text-black/70">{weekdayName(date, locale)}</span>
@@ -818,11 +819,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
             <div className="mt-6 flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-black/55">{t.doctor}</span>
               {(spec.doctors ?? []).map((doctor) => (
-                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}>
+                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
                   {doctor.name}
                 </button>
               ))}
-              <button type="button" onClick={() => window.print()} className="no-print border border-black bg-white px-4 py-2 font-bold lg:hidden">{t.printDay}</button>
+              <button type="button" onClick={() => window.print()} className={btn("outline", "md", "no-print lg:hidden")}>{t.printDay}</button>
             </div>
             <div className="mt-6 grid gap-3">
               <h2 className="text-lg font-bold">{t.dayAppointments}</h2>
@@ -835,10 +836,10 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       {visit.phone ? <p className="font-latin mt-1 text-sm text-black/70" dir="ltr">{visit.phone}</p> : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <span className={`px-3 py-1 text-sm font-bold ${visit.status === "new" ? "bg-brand text-white" : visit.status === "waiting" ? "border border-brand text-brand" : visit.status === "missed" ? "border border-black text-black" : "bg-black text-white"}`}>
+                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${visit.status === "new" ? "bg-brand text-white" : visit.status === "waiting" ? "border border-brand text-brand" : visit.status === "missed" ? "border border-black text-black" : "bg-black text-white"}`}>
                         {statusLabel[locale][visit.status]}
                       </span>
-                      <span className="border border-black/15 px-3 py-1 text-sm font-bold">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</span>
+                      <span className="rounded-full border border-black/15 px-3 py-1 text-sm font-bold">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</span>
                     </div>
                   </div>
                   <div className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
@@ -848,16 +849,16 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   </div>
                   {visit.id ? (
                     <div className="no-print mt-4 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.arrived}</button>
-                      <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.missed}</button>
-                      <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.cancelVisit}</button>
-                      <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className="border border-brand px-3 py-2 text-xs font-bold text-brand">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
-                      <button type="button" onClick={() => setReceipt(visit)} className="border border-black px-3 py-2 text-xs font-bold">{t.receipt}</button>
+                      <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className={btn("outline", "sm")}>{t.arrived}</button>
+                      <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className={btn("outline", "sm")}>{t.missed}</button>
+                      <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className={btn("outline", "sm")}>{t.cancelVisit}</button>
+                      <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className={btn("soft", "sm")}>{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
+                      <button type="button" onClick={() => setReceipt(visit)} className={btn("outline", "sm")}>{t.receipt}</button>
                       {visit.phone ? (
-                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، بنفكرك بميعادك في ${spec.clinic.name}.` : `Hello ${visit.name}, this is a reminder of your appointment at ${spec.clinic.name}.`)} target="_blank" rel="noreferrer" className="border border-black px-3 py-2 text-xs font-bold">{t.whatsapp}</a>
+                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، بنفكرك بميعادك في ${spec.clinic.name}.` : `Hello ${visit.name}, this is a reminder of your appointment at ${spec.clinic.name}.`)} target="_blank" rel="noreferrer" className={btn("outline", "sm")}>{t.whatsapp}</a>
                       ) : null}
                       {visit.status === "arrived" && visit.phone ? (
-                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className="border border-black px-3 py-2 text-xs font-bold">{t.followUp}</a>
+                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className={btn("outline", "sm")}>{t.followUp}</a>
                       ) : null}
                     </div>
                   ) : null}
@@ -873,7 +874,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       <p className="font-bold">{formatSlot(slot.time, locale)}</p>
                       <p className={`text-xs font-bold ${slot.blocked ? "text-brand" : "text-black/50"}`}>{slot.blocked ? t.blocked : t.free}</p>
                     </div>
-                    <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className="no-print border border-black/20 px-2 py-1 text-xs font-bold">
+                    <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className={btn("outline", "sm", "no-print")}>
                       {slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
                     </button>
                   </div>
@@ -888,7 +889,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 <p className="font-latin" dir="ltr">{receipt.price}</p>
                 <p>{dateKey} · {formatSlot(receipt.time, locale)}</p>
                 <p>{receipt.pay === "paid" ? t.payPaid : receipt.pay === "deposit" ? t.payDeposit : t.payDue}</p>
-                <button type="button" onClick={() => window.print()} className="mt-4 border border-black px-3 py-2 text-sm font-bold">{t.printDay}</button>
+                <button type="button" onClick={() => window.print()} className={btn("outline", "md", "mt-4")}>{t.printDay}</button>
               </div>
             ) : null}
             </>
@@ -923,7 +924,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     .catch(report);
                 }}>
                   <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className="min-w-60 flex-1 border border-black/15 bg-white px-3 py-2" />
-                  <button type="submit" className="border border-black px-4 py-2 font-bold">{t.searchPatients}</button>
+                  <button type="submit" className={btn("primary", "md")}>{t.searchPatients}</button>
                 </form>
                 {patientHits.map((hit) => (
                   <p key={hit.phone} className="border-b border-black/10 py-2">{hit.name} · <span className="font-latin" dir="ltr">{hit.phone}</span>{hit.note ? ` · ${hit.note}` : ""}</p>
@@ -950,7 +951,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       <label className="text-sm font-bold">{t.note}
                         <input name="note" defaultValue={patient.note} className="mt-1 w-full border border-black/15 px-3 py-2 font-normal" />
                       </label>
-                      <button type="submit" className="justify-self-start border border-black px-3 py-2 text-sm font-bold">{t.saveNote}</button>
+                      <button type="submit" className={btn("outline", "md", "justify-self-start")}>{t.saveNote}</button>
                     </form>
                   )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noPatients}</p>}
                 </div>
@@ -959,7 +960,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
             {staffTab === "admin" && board && spec ? (
               <div className="no-print grid gap-4">
                 <p className="text-sm leading-7 text-black/70">{t.adminHint}</p>
-                <a href={`/admin?clinic=${spec.id}`} className="justify-self-start bg-brand px-4 py-2 text-sm font-bold text-white">{t.adminTitle}</a>
+                <a href={`/admin?clinic=${spec.id}`} className={btn("primary", "md", "justify-self-start")}>{t.adminTitle}</a>
                 <section className="border border-black/10 bg-white p-5">
                   <h3 className="text-lg font-bold">{t.doctorsTitle}</h3>
                   <div className="mt-4 grid gap-3">
@@ -973,11 +974,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                           {t.doctorNameEn}
                           <input value={doctor.nameEn} onChange={(event) => setAdminDoctors((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, nameEn: event.target.value } : item))} className="border border-black/15 px-3 py-2 font-normal" />
                         </label>
-                        <button type="button" onClick={() => setAdminDoctors((current) => current.filter((item) => item.id !== doctor.id))} className="self-end border border-black px-3 py-2 text-sm font-bold">{t.removeDoctor}</button>
+                        <button type="button" onClick={() => setAdminDoctors((current) => current.filter((item) => item.id !== doctor.id))} className={btn("danger", "md", "self-end")}>{t.removeDoctor}</button>
                       </div>
                     ))}
                   </div>
-                  <button type="button" onClick={() => setAdminDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "" }])} className="mt-3 border border-black px-4 py-2 text-sm font-bold">{t.addDoctor}</button>
+                  <button type="button" onClick={() => setAdminDoctors((current) => [...current, { id: `doc-${Date.now()}`, nameAr: "", nameEn: "" }])} className={btn("outline", "md", "mt-3")}>{t.addDoctor}</button>
                 </section>
                 <section className="border border-black/10 bg-white p-5">
                   <label className="flex items-center gap-2 text-sm font-bold">
@@ -999,7 +1000,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                           return loadDay(dateKey || "");
                         }).catch(report);
                       }}
-                      className="bg-brand px-5 py-3 font-bold text-white"
+                      className={btn("primary", "lg")}
                     >
                       {t.saveAdmin}
                     </button>
@@ -1010,7 +1011,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   <h3 className="text-lg font-bold">{t.dayAppointments}</h3>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {(spec.doctors ?? []).map((doctor) => (
-                      <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); if (dateKey) void loadDay(dateKey).catch(report); }} className={`border px-3 py-2 text-sm font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15"}`}>
+                      <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); if (dateKey) void loadDay(dateKey).catch(report); }} className={chip(doctor.id === doctorId)}>
                         {doctor.name}
                       </button>
                     ))}
@@ -1023,8 +1024,8 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                           <p className="text-sm text-black/60">{visit.serviceName}{visit.phone ? ` · ${visit.phone}` : ""}</p>
                         </div>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => setEditingVisit(visit)} className="border border-black px-3 py-2 text-xs font-bold">{t.editAppointment}</button>
-                          {visit.id ? <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className="border border-black px-3 py-2 text-xs font-bold">{t.cancelVisit}</button> : null}
+                          <button type="button" onClick={() => setEditingVisit(visit)} className={btn("outline", "sm")}>{t.editAppointment}</button>
+                          {visit.id ? <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className={btn("outline", "sm")}>{t.cancelVisit}</button> : null}
                         </div>
                       </div>
                     ))}
@@ -1082,8 +1083,8 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       </select>
                     </label>
                     <div className="flex flex-wrap gap-2 sm:col-span-2">
-                      <button type="submit" className="bg-brand px-4 py-2 text-sm font-bold text-white">{editingVisit ? t.saveAppointment : t.addAppointment}</button>
-                      {editingVisit ? <button type="button" onClick={() => setEditingVisit(null)} className="border border-black px-4 py-2 text-sm font-bold">{t.back}</button> : null}
+                      <button type="submit" className={btn("primary", "md")}>{editingVisit ? t.saveAppointment : t.addAppointment}</button>
+                      {editingVisit ? <button type="button" onClick={() => setEditingVisit(null)} className={btn("outline", "md")}>{t.back}</button> : null}
                     </div>
                   </form>
                 </section>
@@ -1128,7 +1129,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     <h3 className="text-lg font-bold">{t.doctorShift}</h3>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {(spec.doctors ?? []).map((doctor) => (
-                        <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={`border px-4 py-2 text-sm font-bold ${doctor.id === doctorId ? "border-brand bg-brand/10" : "border-black/15 bg-white"}`}>
+                        <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
                           {doctor.name}
                         </button>
                       ))}
@@ -1203,11 +1204,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     ) : null}
                   </section>
                   <div className="flex flex-wrap items-center gap-4">
-                    <button type="submit" className="bg-brand px-5 py-3 font-bold text-white">{t.saveClinic}</button>
+                    <button type="submit" className={btn("primary", "lg")}>{t.saveClinic}</button>
                     {settingsSaved ? <p className="text-sm font-bold text-brand">{t.settingsSaved}</p> : null}
                   </div>
                 </form>
-                <button type="button" onClick={() => void clearBookings().catch(report)} className="justify-self-start text-sm font-bold text-black/60">
+                <button type="button" onClick={() => void clearBookings().catch(report)} className={btn("ghost", "md", "justify-self-start text-black/60 hover:text-red-600")}>
                   {t.clearDemo}
                 </button>
               </div>
@@ -1303,7 +1304,7 @@ function NavButton({ active, onClick, children }: { active: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className={`px-4 py-2 text-sm font-bold ${active ? "bg-brand text-white" : "border border-black text-black"}`}
+      className={btn(active ? "primary" : "outline", "md")}
     >
       {children}
     </button>
@@ -1316,7 +1317,7 @@ function LangButton({ active, onClick, children }: { active: boolean; onClick: (
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`px-3 py-2 text-sm font-bold ${active ? "bg-black text-white" : "bg-white text-black"}`}
+      className={segment(active)}
     >
       {children}
     </button>
@@ -1442,7 +1443,7 @@ function Bar({ children }: { children: ReactNode }) {
 
 function Primary({ children, onClick, disabled }: { children: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="bg-brand px-6 py-3 font-bold text-white disabled:opacity-40">
+    <button type="button" disabled={disabled} onClick={onClick} className={btn("primary", "lg", "min-w-40")}>
       {children}
     </button>
   );
@@ -1450,7 +1451,7 @@ function Primary({ children, onClick, disabled }: { children: string; onClick: (
 
 function Ghost({ children, onClick }: { children: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="border border-black bg-white px-6 py-3 font-bold text-black">
+    <button type="button" onClick={onClick} className={btn("outline", "lg")}>
       {children}
     </button>
   );
