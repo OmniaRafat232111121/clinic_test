@@ -7,6 +7,8 @@ import {
   Eye,
   EyeOff,
   LogOut,
+  MapPin,
+  Tag,
   Pencil,
   Plus,
   Save,
@@ -19,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { ApiError, api, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
-import type { Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
+import type { AdminStop, Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
@@ -121,6 +123,8 @@ export function AdminApp() {
   const [doctors, setDoctors] = useState<AdminDoctor[]>([]);
   const [showSeeds, setShowSeeds] = useState(true);
   const [hiddenSlots, setHiddenSlots] = useState<string[]>([]);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [stops, setStops] = useState<AdminStop[]>([]);
   const [open, setOpen] = useState("");
   const [close, setClose] = useState("");
   const [step, setStep] = useState("30");
@@ -165,12 +169,19 @@ export function AdminApp() {
   async function loadAdmin(nextClinic = clinicId, nextCode = code, nextDate = dateKey, nextDoctor = doctorId) {
     const query = `${withLang(`/api/specialties/${nextClinic}/admin`, locale)}&code=${encodeURIComponent(nextCode)}&date=${nextDate}${nextDoctor ? `&doctor=${encodeURIComponent(nextDoctor)}` : ""}`;
     const payload = await api<AdminPayload>(query);
+    const stopDates = (payload.board.settings.adminStops || []).map((stop) => stop.date);
+    if (payload.specialty.kind === "field" && stopDates.length && !stopDates.includes(nextDate)) {
+      setDateKey(stopDates[0]);
+      return loadAdmin(nextClinic, nextCode, stopDates[0], nextDoctor);
+    }
     setSpec(payload.specialty);
     setBoard(payload.board);
     setDay(payload.day);
     setDoctors(payload.board.settings.doctors || []);
     setShowSeeds(payload.board.settings.showSeeds !== false);
     setHiddenSlots(payload.board.settings.hiddenSlots || []);
+    setPrices(Object.fromEntries((payload.board.settings.services || []).map((service) => [service.id, service.price])));
+    setStops(payload.board.settings.adminStops || []);
     setOpen(payload.board.settings.open);
     setClose(payload.board.settings.close);
     setStep(String(payload.board.settings.step || 30));
@@ -219,6 +230,8 @@ export function AdminApp() {
           doctors,
           showSeeds,
           hiddenSlots,
+          prices,
+          ...(spec.kind === "field" ? { stops } : {}),
           open,
           close,
           step: Number(step),
@@ -285,6 +298,15 @@ export function AdminApp() {
   }
 
   const slots = board?.settings.slots || spec?.slots || [];
+  const isField = spec?.kind === "field";
+  const serviceRows = board?.settings.services || [];
+  const updateStop = (index: number, patch: Partial<AdminStop>) =>
+    setStops((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+  const pickDay = (key: string) => {
+    if (!spec) return;
+    setDateKey(key);
+    void loadAdmin(spec.id, code, key, doctorId).catch(fail);
+  };
   const visits = (day?.appointments ?? []).filter((item) => item.status !== "cancelled");
   const updateDoctor = (index: number, patch: Partial<AdminDoctor>) =>
     setDoctors((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
@@ -408,21 +430,29 @@ export function AdminApp() {
                 <div className="flex items-center gap-2">
                   <h1 className="text-2xl font-bold">{spec.clinic.name}</h1>
                   <Badge variant="secondary">{spec.label}</Badge>
+                  <Badge variant="outline">{isField ? <MapPin /> : <Stethoscope />}{isField ? t.kindField : t.kindFixed}</Badge>
                 </div>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.adminHint}</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               <Stat icon={<Stethoscope className="size-5" />} label={t.statDoctors} value={doctors.filter((doctor) => doctor.visible !== false).length} />
               <Stat icon={<Clock className="size-5" />} label={t.statSlots} value={`${slots.length - hiddenSlots.filter((time) => slots.includes(time)).length}/${slots.length}`} />
+              {isField ? (
+                <Stat icon={<MapPin className="size-5" />} label={t.statStops} value={spec.stops.length} />
+              ) : (
+                <Stat icon={<Tag className="size-5" />} label={t.statServices} value={spec.services.length} />
+              )}
               <Stat icon={<CalendarDays className="size-5" />} label={t.statBooked} value={visits.length} />
             </div>
 
             <Tabs defaultValue="doctors" className="gap-4">
-              <TabsList className="h-10 w-full sm:w-fit">
+              <TabsList className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit">
                 <TabsTrigger value="doctors" className="px-4"><Stethoscope />{t.doctorsTitle}</TabsTrigger>
+                <TabsTrigger value="services" className="px-4"><Tag />{t.servicesTab}</TabsTrigger>
                 <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
+                {isField ? <TabsTrigger value="stops" className="px-4"><MapPin />{t.stopsTab}</TabsTrigger> : null}
                 <TabsTrigger value="appointments" className="px-4"><CalendarDays />{t.dayAppointments}</TabsTrigger>
               </TabsList>
 
@@ -481,6 +511,100 @@ export function AdminApp() {
                   {saveBar}
                 </Card>
               </TabsContent>
+
+              <TabsContent value="services">
+                <Card className="shadow-sm">
+                  <CardHeader className="border-b">
+                    <CardTitle className="text-lg font-bold">{t.servicesTab}</CardTitle>
+                    <CardDescription>{t.servicesHint}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 md:grid-cols-2">
+                    {serviceRows.map((service) => (
+                      <div key={service.id} className="flex items-center gap-3 rounded-xl border p-4">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
+                          <Tag className="size-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold">{service.name}</p>
+                          <p className="text-xs text-muted-foreground">{t.minutes(service.minutes)} · {t.defaultPrice(service.defaultPrice)}</p>
+                        </div>
+                        <Input
+                          aria-label={`${t.priceLabel} ${service.name}`}
+                          value={prices[service.id] ?? ""}
+                          placeholder={service.defaultPrice}
+                          onChange={(event) => setPrices((current) => ({ ...current, [service.id]: event.target.value }))}
+                          className="h-10 w-32 text-center"
+                        />
+                      </div>
+                    ))}
+                  </CardContent>
+                  {saveBar}
+                </Card>
+              </TabsContent>
+
+              {isField ? (
+                <TabsContent value="stops">
+                  <Card className="shadow-sm">
+                    <CardHeader className="border-b">
+                      <CardTitle className="text-lg font-bold">{t.stopsTab}</CardTitle>
+                      <CardDescription>{t.stopsAdminHint}</CardDescription>
+                      <CardAction>
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            setStops((current) => [
+                              ...current,
+                              { id: `stop-${Date.now()}`, date: "", placeAr: "", placeEn: "", areaAr: "", areaEn: "" },
+                            ])
+                          }
+                        >
+                          <Plus />
+                          {t.addStop}
+                        </Button>
+                      </CardAction>
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                      {stops.map((stop, index) => (
+                        <div key={stop.id} className="grid items-end gap-3 rounded-xl border p-4 md:grid-cols-[auto_1fr_1fr_1fr_auto]">
+                          <div className="flex size-10 items-center justify-center self-center rounded-full bg-secondary text-primary">
+                            <MapPin className="size-4" />
+                          </div>
+                          <Field label={t.visitDate} htmlFor={`stop-date-${stop.id}`}>
+                            <Input id={`stop-date-${stop.id}`} type="date" dir="ltr" className="font-latin h-10" value={stop.date} onChange={(event) => updateStop(index, { date: event.target.value })} />
+                          </Field>
+                          <div className="grid gap-2">
+                            <Field label={t.placeAr} htmlFor={`stop-place-ar-${stop.id}`}>
+                              <Input id={`stop-place-ar-${stop.id}`} dir="rtl" className="h-10" value={stop.placeAr} onChange={(event) => updateStop(index, { placeAr: event.target.value })} />
+                            </Field>
+                            <Field label={t.placeEn} htmlFor={`stop-place-en-${stop.id}`}>
+                              <Input id={`stop-place-en-${stop.id}`} dir="ltr" className="font-latin h-10" value={stop.placeEn} onChange={(event) => updateStop(index, { placeEn: event.target.value })} />
+                            </Field>
+                          </div>
+                          <div className="grid gap-2">
+                            <Field label={t.areaAr} htmlFor={`stop-area-ar-${stop.id}`}>
+                              <Input id={`stop-area-ar-${stop.id}`} dir="rtl" className="h-10" value={stop.areaAr} onChange={(event) => updateStop(index, { areaAr: event.target.value })} />
+                            </Field>
+                            <Field label={t.areaEn} htmlFor={`stop-area-en-${stop.id}`}>
+                              <Input id={`stop-area-en-${stop.id}`} dir="ltr" className="font-latin h-10" value={stop.areaEn} onChange={(event) => updateStop(index, { areaEn: event.target.value })} />
+                            </Field>
+                          </div>
+                          <Button
+                            variant="destructive"
+                            size="icon-lg"
+                            className="size-10"
+                            aria-label={t.removeStop}
+                            title={t.removeStop}
+                            onClick={() => setStops((current) => current.filter((item) => item.id !== stop.id))}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      ))}
+                    </CardContent>
+                    {saveBar}
+                  </Card>
+                </TabsContent>
+              ) : null}
 
               <TabsContent value="hours">
                 <Card className="shadow-sm">
@@ -560,27 +684,54 @@ export function AdminApp() {
                     </CardHeader>
                     <CardContent className="grid gap-4">
                       <div className="flex gap-2 overflow-x-auto pb-1">
-                        {days.map((date) => {
-                          const key = keyOf(date);
-                          const active = key === dateKey;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => {
-                                setDateKey(key);
-                                void loadAdmin(spec.id, code, key, doctorId).catch(fail);
-                              }}
-                              className={cn(
-                                "flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 transition-colors",
-                                active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:bg-muted",
-                              )}
-                            >
-                              <span className={cn("text-xs", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{weekdayName(date, locale)}</span>
-                              <strong className="font-latin text-xl leading-tight">{date.getDate()}</strong>
-                            </button>
-                          );
-                        })}
+                        {isField
+                          ? spec.stops.map((stop) => {
+                              const active = stop.date === dateKey;
+                              const date = parseKey(stop.date);
+                              return (
+                                <button
+                                  key={stop.date}
+                                  type="button"
+                                  onClick={() => pickDay(stop.date)}
+                                  className={cn(
+                                    "flex min-w-40 shrink-0 items-center gap-3 rounded-xl border px-3 py-2 text-start transition-colors",
+                                    active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:bg-muted",
+                                  )}
+                                >
+                                  <span className="flex flex-col items-center">
+                                    <span className={cn("text-[11px]", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{weekdayName(date, locale)}</span>
+                                    <strong className="font-latin text-xl leading-tight">{date.getDate()}</strong>
+                                  </span>
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-sm font-semibold">{stop.place}</span>
+                                    <span className={cn("flex items-center gap-1 text-xs", active ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                                      <MapPin className="size-3" />
+                                      {stop.area}
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })
+                          : days.map((date) => {
+                              const key = keyOf(date);
+                              const active = key === dateKey;
+                              const off = date.getDay() === spec.closedWeekday;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => pickDay(key)}
+                                  className={cn(
+                                    "flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 transition-colors",
+                                    active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:bg-muted",
+                                    off && !active && "border-dashed opacity-60",
+                                  )}
+                                >
+                                  <span className={cn("text-xs", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{off ? t.off : weekdayName(date, locale)}</span>
+                                  <strong className="font-latin text-xl leading-tight">{date.getDate()}</strong>
+                                </button>
+                              );
+                            })}
                       </div>
 
                       <div className="flex flex-wrap gap-2">
@@ -646,7 +797,7 @@ export function AdminApp() {
                       ) : (
                         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
                           <CalendarDays className="size-6" />
-                          {t.noAppointments}
+                          {day?.closed ? t.dayClosed : t.noAppointments}
                         </div>
                       )}
                     </CardContent>
@@ -675,9 +826,18 @@ export function AdminApp() {
                         <Field label={t.phone} htmlFor="visit-phone">
                           <Input id="visit-phone" name="phone" defaultValue={editing?.phone || ""} dir="ltr" inputMode="tel" className="font-latin h-10" />
                         </Field>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className={cn("grid gap-3", isField ? "grid-cols-1" : "grid-cols-2")}>
                           <Field label={t.visitDate} htmlFor="visit-date">
-                            <Input id="visit-date" name="date" type="date" defaultValue={dateKey} dir="ltr" className="font-latin h-10" />
+                            {isField ? (
+                              <OptionSelect
+                                id="visit-date"
+                                name="date"
+                                defaultValue={dateKey}
+                                options={spec.stops.map((stop) => ({ value: stop.date, label: `${parseKey(stop.date).getDate()} · ${stop.place}` }))}
+                              />
+                            ) : (
+                              <Input id="visit-date" name="date" type="date" defaultValue={dateKey} dir="ltr" className="font-latin h-10" />
+                            )}
                           </Field>
                           <Field label={t.time}>
                             <OptionSelect

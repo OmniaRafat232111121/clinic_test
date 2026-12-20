@@ -77,6 +77,8 @@ export type ReminderItem = {
   text: string;
 };
 
+export type AdminStop = { id: string; date: string; placeAr: string; placeEn: string; areaAr: string; areaEn: string };
+
 export type ClinicBoard = {
   report: { booked: number; arrived: number; missed: number; due: number };
   week?: { from: string; to: string; booked: number; arrived: number; missed: number; due: number };
@@ -92,6 +94,8 @@ export type ClinicBoard = {
     stops?: { id: string; date: string; place: string; area: string }[];
     doctorShifts?: Record<string, { open: string; close: string; offWeekdays: number[] }>;
     doctors?: { id: string; nameAr: string; nameEn: string; visible?: boolean }[];
+    adminStops?: AdminStop[];
+    services?: { id: string; name: string; minutes: number; defaultPrice: string; price: string }[];
     showSeeds?: boolean;
     slots?: string[];
     hiddenSlots?: string[];

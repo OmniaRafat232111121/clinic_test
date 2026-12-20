@@ -768,11 +768,43 @@ export function saveAdmin(spec, input) {
     .map(String)
     .filter((time) => slots.includes(time));
   if (hiddenSlots.length >= slots.length) return { status: 400, code: "bad_time" };
+  const prices = { ...(current.prices || {}) };
+  for (const [serviceId, value] of Object.entries(input.prices && typeof input.prices === "object" ? input.prices : {})) {
+    if (!serviceById(spec, serviceId)) return { status: 400, code: "bad_service" };
+    const price = String(value ?? "").trim().slice(0, 40);
+    if (price) prices[serviceId] = price;
+    else delete prices[serviceId];
+  }
+  let stops = current.stops;
+  if (spec.kind === "field" && Array.isArray(input.stops)) {
+    const dates = new Set();
+    stops = [];
+    for (const item of input.stops) {
+      const date = String(item?.date || "");
+      const placeAr = String(item?.placeAr || "").trim();
+      const areaAr = String(item?.areaAr || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parseKey(date).getTime()) || dates.has(date)) return { status: 400, code: "bad_date" };
+      if (placeAr.length < 2 || areaAr.length < 2) return { status: 400, code: "bad_stop" };
+      dates.add(date);
+      stops.push({
+        id: String(item?.id || `stop-${Date.now()}-${stops.length}`),
+        date,
+        place: L(placeAr, String(item?.placeEn || "").trim() || placeAr),
+        area: L(areaAr, String(item?.areaEn || "").trim() || areaAr),
+      });
+    }
+    if (!stops.length || stops.length > 12) return { status: 400, code: "bad_stop" };
+    const dropped = stopsFor(spec).map((stop) => stop.date).filter((date) => !dates.has(date));
+    if (bookingsFor(spec.id).some((item) => dropped.includes(item.dateKey) && item.status !== "cancelled")) return { status: 409, code: "stop_busy" };
+    stops.sort((a, b) => a.date.localeCompare(b.date));
+  }
   savePart(spec.id, {
     settings: {
       ...current,
       doctors,
       hiddenSlots,
+      prices,
+      ...(stops ? { stops } : {}),
       showSeeds: input.showSeeds === undefined ? current.showSeeds !== false : Boolean(input.showSeeds),
     },
   });
@@ -919,6 +951,21 @@ export function clinicBoard(spec, dateKey, lang = "ar") {
       stops: settingsFor(spec.id).stops || [],
       doctorShifts: settingsFor(spec.id).doctorShifts || {},
       doctors: adminDoctors(spec),
+      adminStops: stopsFor(spec).map((stop) => ({
+        id: stop.id,
+        date: stop.date,
+        placeAr: text(stop.place, "ar"),
+        placeEn: text(stop.place, "en"),
+        areaAr: text(stop.area, "ar"),
+        areaEn: text(stop.area, "en"),
+      })),
+      services: spec.services.map((service) => ({
+        id: service.id,
+        name: text(service.name, lang),
+        minutes: service.minutes,
+        defaultPrice: text(service.price, lang),
+        price: settingsFor(spec.id).prices?.[service.id] || "",
+      })),
       showSeeds: settingsFor(spec.id).showSeeds !== false,
       slots: clinicSlots(spec),
       hiddenSlots: settingsFor(spec.id).hiddenSlots || [],

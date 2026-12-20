@@ -148,6 +148,23 @@ export type Copy = {
   saveAppointment: string;
   adminLogout: string;
   visitDate: string;
+  servicesTab: string;
+  servicesHint: string;
+  priceLabel: string;
+  defaultPrice: (price: string) => string;
+  stopsTab: string;
+  stopsAdminHint: string;
+  addStop: string;
+  removeStop: string;
+  placeAr: string;
+  placeEn: string;
+  areaAr: string;
+  areaEn: string;
+  statStops: string;
+  statServices: string;
+  dayClosed: string;
+  kindFixed: string;
+  kindField: string;
   statDoctors: string;
   statSlots: string;
   statBooked: string;
@@ -309,6 +326,23 @@ export const copy: Record<Locale, Copy> = {
     saveAppointment: "احفظ الميعاد",
     adminLogout: "خروج",
     visitDate: "اليوم",
+    servicesTab: "الخدمات والأسعار",
+    servicesHint: "سيبي السعر فاضي عشان يرجع للسعر الأصلي",
+    priceLabel: "السعر",
+    defaultPrice: (price) => `الأصلي: ${price}`,
+    stopsTab: "المحطات",
+    stopsAdminHint: "الأيام والأماكن اللي العيادة الميدانية هتنزل فيها",
+    addStop: "ضيفي محطة",
+    removeStop: "شيلي المحطة",
+    placeAr: "المكان بالعربي",
+    placeEn: "المكان بالإنجليزي",
+    areaAr: "المنطقة بالعربي",
+    areaEn: "المنطقة بالإنجليزي",
+    statStops: "محطات جاية",
+    statServices: "خدمات",
+    dayClosed: "اليوم ده إجازة للدكتور أو العيادة",
+    kindFixed: "عيادة ثابتة",
+    kindField: "عيادة ميدانية",
     statDoctors: "دكاترة ظاهرين",
     statSlots: "مواعيد ظاهرة",
     statBooked: "حجوزات اليوم",
@@ -334,6 +368,8 @@ export const copy: Record<Locale, Copy> = {
       bad_status: "الحالة دي مش متاحة.",
       bad_doctor: "بيانات الدكتور مش مظبوطة.",
       doctor_busy: "مينفعش تشيل دكتور عليه مواعيد.",
+      bad_stop: "كل محطة محتاجة يوم ومكان ومنطقة (من 1 لـ 12 محطة).",
+      stop_busy: "مينفعش تشيل محطة عليها حجوزات.",
       request_failed: "السيرفر رفض الطلب.",
     },
   },
@@ -485,6 +521,23 @@ export const copy: Record<Locale, Copy> = {
     saveAppointment: "Save appointment",
     adminLogout: "Sign out",
     visitDate: "Date",
+    servicesTab: "Services & prices",
+    servicesHint: "Leave a price empty to use the original one",
+    priceLabel: "Price",
+    defaultPrice: (price) => `Original: ${price}`,
+    stopsTab: "Stops",
+    stopsAdminHint: "Days and places the field clinic will visit",
+    addStop: "Add stop",
+    removeStop: "Remove stop",
+    placeAr: "Place (Arabic)",
+    placeEn: "Place (English)",
+    areaAr: "Area (Arabic)",
+    areaEn: "Area (English)",
+    statStops: "Upcoming stops",
+    statServices: "Services",
+    dayClosed: "This day is off for the doctor or clinic",
+    kindFixed: "Fixed clinic",
+    kindField: "Field clinic",
     statDoctors: "Visible doctors",
     statSlots: "Visible slots",
     statBooked: "Booked this day",
@@ -510,6 +563,8 @@ export const copy: Record<Locale, Copy> = {
       bad_status: "That status is not available.",
       bad_doctor: "The doctor details are not valid.",
       doctor_busy: "A doctor with appointments cannot be removed.",
+      bad_stop: "Each stop needs a date, place, and area (1 to 12 stops).",
+      stop_busy: "A stop with bookings cannot be removed.",
       request_failed: "The server rejected the request.",
     },
   },
