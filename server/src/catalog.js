@@ -89,40 +89,6 @@ export const specialties = [
       ["حسام إياد", "knee", "confirmed", "01010003003"],
     ],
   },
-  {
-    id: "field",
-    deskCode: "1234",
-    kind: "field",
-    label: L("عيادة ميدانية", "Field clinic"),
-    blurb: L("كشف متنقل. المكان بيتغير كل يوم.", "A mobile clinic. The place changes every day."),
-    clinic: {
-      name: L("عيادة الرحمة الميدانية", "Rahma Field Clinic"),
-      doctor: L("د. هدى ناصر", "Dr. Huda Nasser"),
-      area: L("أكتر من مكان", "Several places"),
-    },
-    doctors: [
-      { id: "huda", name: L("د. هدى ناصر", "Dr. Huda Nasser") },
-      { id: "samir", name: L("د. سمير عدلي", "Dr. Samir Adly") },
-    ],
-    closedWeekday: 5,
-    places: [
-      { id: "maadi", area: L("المعادي", "Maadi"), place: L("ساحة مدرسة المعادي", "Maadi school yard") },
-      { id: "nasr", area: L("مدينة نصر", "Nasr City"), place: L("مركز شباب مدينة نصر", "Nasr City youth center") },
-      { id: "helwan", area: L("حلوان", "Helwan"), place: L("وحدة حلوان الصحية", "Helwan health unit") },
-    ],
-    slots: ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"],
-    services: [
-      { id: "general", name: L("كشف عام", "General checkup"), detail: L("كشف في مكان النزول", "A checkup at the field stop"), minutes: 15, price: L("مجاني", "Free") },
-      { id: "child", name: L("كشف أطفال", "Child checkup"), detail: L("للأطفال في الزيارة الميدانية", "For children at the field visit"), minutes: 15, price: L("مجاني", "Free") },
-      { id: "pressure", name: L("ضغط وسكر", "Pressure and sugar"), detail: L("قياس وكتابة النتيجة", "A reading and the result written down"), minutes: 10, price: L("مجاني", "Free") },
-      { id: "dressing", name: L("غيار جرح", "Wound dressing"), detail: L("غيار واحد في الزيارة", "One dressing at the visit"), minutes: 20, price: L("50 جنيه", "50 EGP") },
-    ],
-    seeds: [
-      ["فاطمة عادل", "general", "confirmed", "01010004001"],
-      ["أحمد سامي", "child", "waiting", "01010004002"],
-      ["منى حسين", "pressure", "confirmed", "01010004003"],
-    ],
-  },
 ];
 
 const phonePattern = /^01[0125]\d{8}$/;
