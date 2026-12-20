@@ -1,7 +1,37 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Check, ClipboardList, Clock, MapPin, MessageCircle, Moon, Phone, Stethoscope, Sun, UserRound } from "lucide-react";
+import {
+  Ban,
+  CalendarDays,
+  ChartColumn,
+  Check,
+  ClipboardList,
+  Clock,
+  Hourglass,
+  Lock,
+  LockOpen,
+  MapPin,
+  MessageCircle,
+  Moon,
+  Phone,
+  Printer,
+  Receipt,
+  Save,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  StickyNote,
+  Stethoscope,
+  Sun,
+  UserCheck,
+  UserRound,
+  UsersRound,
+  UserX,
+  Wallet,
+} from "lucide-react";
 import { ApiError, api, getAuth, signIn, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
@@ -354,6 +384,14 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     ["settings", t.staffSettings],
     ["admin", t.staffAdmin],
   ] as const;
+  const staffIcons: Record<(typeof staffTabs)[number][0], ReactNode> = {
+    day: <CalendarDays />,
+    reminders: <MessageCircle />,
+    patients: <UsersRound />,
+    report: <ChartColumn />,
+    settings: <Settings />,
+    admin: <ShieldCheck />,
+  };
   const openStaffTab = (id: (typeof staffTabs)[number][0]) => {
     if (id === "admin") {
       window.location.assign(`/admin?clinic=${spec?.id ?? ""}`);
@@ -365,16 +403,19 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const selectedDoctor = spec?.doctors?.find((doctor) => doctor.id === doctorId)?.name ?? "";
   const staffDayLabel = dateKey ? dayLabel(parseKey(dateKey), locale) : "";
   const dueReminderCount = reminders.filter((item) => item.due).length;
+  const activeVisits = (day?.appointments ?? []).filter((item) => item.status !== "cancelled");
+  const freeSlots = (day?.slots ?? []).filter((slot) => !activeVisits.some((item) => item.time === slot.time));
+  const payText = (pay: Appointment["pay"]) => (pay === "paid" ? t.payPaid : pay === "deposit" ? t.payDeposit : t.payDue);
 
   return (
     <div className={dashboard ? "flex min-h-screen bg-[#f4f3fb] text-black" : "flex min-h-screen w-full flex-col bg-[#f8f7fd] text-black"}>
       {dashboard && spec ? (
-        <aside className="no-print sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-e border-black/10 bg-white lg:flex">
-          <a href="/" className="border-b border-black/10 px-5 py-4 text-xl"><Logo /></a>
-          <div className="px-5 py-4">
-            <p className="text-xs font-bold text-brand">{spec.label}</p>
-            <p className="mt-1 font-bold leading-6">{spec.clinic.name}</p>
-            <p className="mt-2 text-xs leading-5 text-black/55">{(spec.doctors ?? []).map((doctor) => doctor.name).join(" · ")}</p>
+        <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-black/[0.06] bg-white lg:flex">
+          <a href="/" className="px-5 py-5 text-xl"><Logo /></a>
+          <div className="mx-3 mb-4 rounded-2xl bg-gradient-to-br from-brand to-brand-dark p-4 text-white">
+            <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">{spec.label}</span>
+            <p className="mt-2 font-bold leading-6">{spec.clinic.name}</p>
+            <p className="mt-1 text-xs leading-5 text-white/70">{(spec.doctors ?? []).map((doctor) => doctor.name).join(" · ")}</p>
           </div>
           <nav className="flex flex-1 flex-col gap-1 px-3">
             {staffTabs.map(([id, label]) => (
@@ -382,11 +423,12 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 key={id}
                 type="button"
                 onClick={() => openStaffTab(id)}
-                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition-all duration-200 ${staffTab === id ? "bg-brand text-white shadow-sm shadow-brand/25" : "text-black/70 hover:bg-brand/5 hover:text-brand"}`}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition-all duration-200 [&_svg]:size-[18px] ${staffTab === id ? "bg-brand/10 text-brand" : "text-black/60 hover:bg-black/[0.03] hover:text-black"}`}
               >
-                <span>{label}</span>
+                {staffIcons[id]}
+                <span className="flex-1">{label}</span>
                 {id === "reminders" && dueReminderCount ? (
-                  <span className={`px-2 py-0.5 text-xs ${staffTab === id ? "bg-white text-brand" : "bg-brand text-white"}`}>{dueReminderCount}</span>
+                  <span className="font-latin rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white">{dueReminderCount}</span>
                 ) : null}
               </button>
             ))}
@@ -413,19 +455,22 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
       ) : null}
       <div className={dashboard ? "flex min-w-0 flex-1 flex-col" : "contents"}>
       {dashboard && spec ? (
-        <header className="no-print sticky top-0 z-20 border-b border-black/10 bg-white px-4 py-3 lg:px-6">
-          <div className="flex items-center justify-between gap-3">
+        <header className="no-print sticky top-0 z-20 border-b border-black/[0.06] bg-white/90 px-4 py-3 backdrop-blur lg:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
             <div className="min-w-0">
               <a href="/" className="text-lg lg:hidden"><Logo /></a>
               <h1 className="truncate text-xl font-bold">{staffTitle}</h1>
-              <p className="truncate text-xs text-black/55">
+              <p className="truncate text-xs text-black/50">
                 {spec.clinic.name}
                 {staffDayLabel ? ` · ${staffDayLabel}` : ""}
                 {selectedDoctor ? ` · ${selectedDoctor}` : ""}
               </p>
             </div>
             {staffTab === "day" ? (
-              <button type="button" onClick={() => window.print()} className={btn("outline", "md", "hidden lg:inline-flex")}>{t.printDay}</button>
+              <button type="button" onClick={() => window.print()} className={btn("outline", "md", "hidden lg:inline-flex")}>
+                <Printer className="size-4" />
+                {t.printDay}
+              </button>
             ) : null}
             <div className="flex items-center gap-2 lg:hidden">
               <button
@@ -446,14 +491,15 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               </div>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2 lg:hidden">
+          <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:hidden">
             {staffTabs.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => openStaffTab(id)}
-                className={chip(staffTab === id, "shrink-0")}
+                className={chip(staffTab === id, "shrink-0 [&_svg]:size-4")}
               >
+                {staffIcons[id]}
                 {label}
                 {id === "reminders" && dueReminderCount ? ` · ${dueReminderCount}` : ""}
               </button>
@@ -880,332 +926,452 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
         ) : null}
 
         {screen === "staff" && spec && dateKey ? (
-          <section>
+          <section className="mx-auto grid w-full max-w-6xl gap-5">
             {staffTab === "reminders" ? (
-            <div className="no-print">
-            {dueReminderCount ? <p className="mb-4 text-sm font-bold text-brand">{t.dueReminders(dueReminderCount)}</p> : null}
-            <div className="mb-8 grid w-full gap-3">
-              {reminders.length ? reminders.map((item) => (
-                <div key={`${item.id}-${item.kind}`} className="flex flex-wrap items-center justify-between gap-3 border border-black/10 bg-white p-4">
-                  <div>
-                    <strong>{item.name}</strong>
-                    <span className="mt-1 block text-sm text-black/70">
-                      {item.kind === "two_hours" ? t.twoHours : t.dayBefore} · {dayLabel(parseKey(item.dateKey), locale)} · {formatSlot(item.time, locale)}
-                    </span>
-                  </div>
-                  {item.due ? (
-                    <button type="button" onClick={() => void sendReminder(item).catch(report)} className={btn("primary", "md")}>
-                      {t.sendWhatsApp}
-                    </button>
-                  ) : (
-                    <span className="text-sm font-bold text-black/50">{t.reminderLater}</span>
-                  )}
-                </div>
-              )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noReminders}</p>}
-            </div>
-            </div>
+              <div className={cn(panel, "no-print p-0")}>
+                <PanelHead icon={<MessageCircle />} title={t.reminders} hint={dueReminderCount ? t.dueReminders(dueReminderCount) : undefined} />
+                {reminders.length ? (
+                  <ul className="divide-y divide-black/5">
+                    {reminders.map((item) => (
+                      <li key={`${item.id}-${item.kind}`} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/10 text-sm font-bold text-brand">{initialOf(item.name)}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-bold">{item.name}</p>
+                          <p className="mt-0.5 text-sm text-black/55">
+                            {item.kind === "two_hours" ? t.twoHours : t.dayBefore} · {dayLabel(parseKey(item.dateKey), locale)} · {formatSlot(item.time, locale)}
+                          </p>
+                        </div>
+                        {item.due ? (
+                          <button type="button" onClick={() => void sendReminder(item).catch(report)} className={btn("primary", "md", "bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700")}>
+                            <Send className="size-4" />
+                            {t.sendWhatsApp}
+                          </button>
+                        ) : (
+                          <span className="rounded-full bg-black/5 px-3 py-1 text-xs font-bold text-black/50">{t.reminderLater}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <Empty>{t.noReminders}</Empty>
+                )}
+              </div>
             ) : null}
+
             {staffTab === "day" ? (
-            <>
-            <div className="mb-6 grid w-full grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat value={(day?.appointments.filter((item) => item.status !== "cancelled").length ?? 0).toString()} label={t.dayCount} />
-              <Stat value={(day?.appointments.filter((item) => item.status === "waiting").length ?? 0).toString()} label={t.waitingCount} />
-              <Stat value={(day?.appointments.filter((item) => item.status === "new").length ?? 0).toString()} label={t.newCount} />
-              <Stat value={(day?.appointments.filter((item) => item.status === "arrived").length ?? 0).toString()} label={t.reportArrived} />
-            </div>
-            <div className={`grid w-full gap-3 ${spec.kind === "field" ? "grid-cols-1 md:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}>
-              {spec.kind === "field"
-                ? spec.stops.map((stop) => {
-                    const selected = stop.date === dateKey;
-                    return (
-                      <button
-                        key={stop.date}
-                        type="button"
-                        onClick={() => void loadDay(stop.date).catch(report)}
-                        className={tile(selected, "px-3 py-4 text-start")}
-                      >
-                        <strong className="block text-lg">{stop.place}</strong>
-                        <span className="mt-1 block text-sm text-black/70">{dayLabel(parseKey(stop.date), locale)}</span>
-                      </button>
-                    );
-                  })
-                : upcomingDays().filter((date) => !closed(date)).map((date) => {
-                    const key = keyOf(date);
-                    const selected = key === dateKey;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => void loadDay(key).catch(report)}
-                        className={tile(selected, "px-3 py-4 text-center")}
-                      >
-                        <strong className="block text-2xl">{date.getDate()}</strong>
-                        <span className="mt-1 block text-sm text-black/70">{weekdayName(date, locale)}</span>
-                      </button>
-                    );
-                  })}
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-black/55">{t.doctor}</span>
-              {(spec.doctors ?? []).map((doctor) => (
-                <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
-                  {doctor.name}
-                </button>
-              ))}
-              <button type="button" onClick={() => window.print()} className={btn("outline", "md", "no-print lg:hidden")}>{t.printDay}</button>
-            </div>
-            <div className="mt-6 grid gap-3">
-              <h2 className="text-lg font-bold">{t.dayAppointments}</h2>
-              {(day?.appointments ?? []).filter((item) => item.status !== "cancelled").length ? (day?.appointments ?? []).filter((item) => item.status !== "cancelled").map((visit) => (
-                <article key={visit.id || `${visit.time}-${visit.name}`} className="border border-black/10 bg-white p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-bold text-brand">{formatSlot(visit.time, locale)}</p>
-                      <h3 className="mt-1 text-xl font-bold">{visit.name}</h3>
-                      {visit.phone ? <p className="font-latin mt-1 text-sm text-black/70" dir="ltr">{visit.phone}</p> : null}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${visit.status === "new" ? "bg-brand text-white" : visit.status === "waiting" ? "border border-brand text-brand" : visit.status === "missed" ? "border border-black text-black" : "bg-black text-white"}`}>
-                        {statusLabel[locale][visit.status]}
-                      </span>
-                      <span className="rounded-full border border-black/15 px-3 py-1 text-sm font-bold">{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</span>
-                    </div>
+              <>
+                <div className="grid w-full grid-cols-2 gap-3 lg:grid-cols-4">
+                  <Stat icon={<CalendarDays />} value={activeVisits.length} label={t.dayCount} />
+                  <Stat icon={<Hourglass />} value={activeVisits.filter((item) => item.status === "waiting").length} label={t.waitingCount} />
+                  <Stat icon={<Sparkles />} value={activeVisits.filter((item) => item.status === "new").length} label={t.newCount} />
+                  <Stat icon={<UserCheck />} value={activeVisits.filter((item) => item.status === "arrived").length} label={t.reportArrived} />
+                </div>
+
+                <div className={cn(panel, "no-print grid gap-4")}>
+                  <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+                    {spec.kind === "field"
+                      ? spec.stops.map((stop) => (
+                          <DayPill key={stop.date} active={stop.date === dateKey} onClick={() => void loadDay(stop.date).catch(report)} top={stop.place} main={String(parseKey(stop.date).getDate())} />
+                        ))
+                      : upcomingDays().filter((date) => !closed(date)).map((date) => (
+                          <DayPill
+                            key={keyOf(date)}
+                            active={keyOf(date) === dateKey}
+                            onClick={() => void loadDay(keyOf(date)).catch(report)}
+                            top={weekdayName(date, locale)}
+                            main={String(date.getDate())}
+                          />
+                        ))}
                   </div>
-                  <div className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-                    <p><span className="text-black/55">{t.serviceLabel}: </span>{visit.serviceName}</p>
-                    {visit.price ? <p className="font-bold">{visit.price}</p> : null}
-                    {visit.sessionsTotal > 0 ? <p>{t.sessionsOf(visit.sessions, visit.sessionsTotal)}</p> : null}
-                  </div>
-                  {visit.id ? (
-                    <div className="no-print mt-4 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className={btn("outline", "sm")}>{t.arrived}</button>
-                      <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className={btn("outline", "sm")}>{t.missed}</button>
-                      <button type="button" onClick={() => void changeStatus(visit.id, "cancelled").catch(report)} className={btn("outline", "sm")}>{t.cancelVisit}</button>
-                      <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className={btn("soft", "sm")}>{visit.pay === "paid" ? t.payPaid : visit.pay === "deposit" ? t.payDeposit : t.payDue}</button>
-                      <button type="button" onClick={() => setReceipt(visit)} className={btn("outline", "sm")}>{t.receipt}</button>
-                      {visit.phone ? (
-                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، بنفكرك بميعادك في ${spec.clinic.name}.` : `Hello ${visit.name}, this is a reminder of your appointment at ${spec.clinic.name}.`)} target="_blank" rel="noreferrer" className={btn("outline", "sm")}>{t.whatsapp}</a>
-                      ) : null}
-                      {visit.status === "arrived" && visit.phone ? (
-                        <a href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)} target="_blank" rel="noreferrer" className={btn("outline", "sm")}>{t.followUp}</a>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </article>
-              )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noDayAppointments}</p>}
-            </div>
-            <div className="mt-6 border border-black/10 bg-white p-4">
-              <h2 className="text-lg font-bold">{t.openSlots}</h2>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {(day?.slots ?? []).filter((slot) => !(day?.appointments ?? []).some((item) => item.time === slot.time && item.status !== "cancelled")).map((slot) => (
-                  <div key={slot.time} className="flex items-center justify-between gap-3 border border-black/10 px-3 py-2">
-                    <div>
-                      <p className="font-bold">{formatSlot(slot.time, locale)}</p>
-                      <p className={`text-xs font-bold ${slot.blocked ? "text-brand" : "text-black/50"}`}>{slot.blocked ? t.blocked : t.free}</p>
-                    </div>
-                    <button type="button" onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)} className={btn("outline", "sm", "no-print")}>
-                      {slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
+                  <div className="flex flex-wrap items-center gap-2 border-t border-black/5 pt-4">
+                    <span className="me-1 text-sm font-bold text-black/50">{t.doctor}</span>
+                    {(spec.doctors ?? []).map((doctor) => (
+                      <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
+                        {doctor.name}
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => window.print()} className={btn("outline", "sm", "ms-auto lg:hidden")}>
+                      <Printer className="size-4" />
+                      {t.printDay}
                     </button>
                   </div>
-                ))}
-              </div>
-            </div>
-            {receipt ? (
-              <div className="no-print mt-6 max-w-md border border-black p-5">
-                <h3 className="text-xl font-bold">{t.receipt}</h3>
-                <p className="mt-3 font-bold">{receipt.name}</p>
-                <p>{receipt.serviceName}</p>
-                <p className="font-latin" dir="ltr">{receipt.price}</p>
-                <p>{dateKey} · {formatSlot(receipt.time, locale)}</p>
-                <p>{receipt.pay === "paid" ? t.payPaid : receipt.pay === "deposit" ? t.payDeposit : t.payDue}</p>
-                <button type="button" onClick={() => window.print()} className={btn("outline", "md", "mt-4")}>{t.printDay}</button>
-              </div>
+                </div>
+
+                <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">
+                  <div className={cn(panel, "p-0")}>
+                    <PanelHead icon={<CalendarDays />} title={t.dayAppointments} hint={staffDayLabel} count={activeVisits.length} />
+                    {activeVisits.length ? (
+                      <ul className="divide-y divide-black/5">
+                        {activeVisits.map((visit) => (
+                          <li key={visit.id || `${visit.time}-${visit.name}`} className="grid gap-3 px-5 py-4 sm:grid-cols-[84px_1fr]">
+                            <div className="flex items-center gap-2 sm:block">
+                              <p className="font-latin w-fit rounded-lg bg-brand/10 px-2.5 py-1 text-sm font-bold text-brand">{formatSlot(visit.time, locale)}</p>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="truncate text-lg font-bold leading-7">{visit.name}</p>
+                                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-black/55">
+                                    {visit.phone ? <span className="font-latin" dir="ltr">{visit.phone}</span> : null}
+                                    <span>· {visit.serviceName}</span>
+                                    {visit.price ? <span className="font-semibold text-black/75">· {visit.price}</span> : null}
+                                    {visit.sessionsTotal > 0 ? <span>· {t.sessionsOf(visit.sessions, visit.sessionsTotal)}</span> : null}
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", statusTone[visit.status])}>{statusLabel[locale][visit.status]}</span>
+                                  <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", payTone[visit.pay])}>{payText(visit.pay)}</span>
+                                </div>
+                              </div>
+                              {visit.id ? (
+                                <div className="no-print mt-3 flex flex-wrap items-center gap-2">
+                                  <div className="inline-flex overflow-hidden rounded-xl border border-black/10">
+                                    <button type="button" onClick={() => void changeStatus(visit.id, "arrived").catch(report)} className={cn(segBtn, visit.status === "arrived" ? "bg-emerald-600 text-white" : "hover:bg-emerald-50 hover:text-emerald-700")}>
+                                      <UserCheck className="size-4" />
+                                      {t.arrived}
+                                    </button>
+                                    <button type="button" onClick={() => void changeStatus(visit.id, "missed").catch(report)} className={cn(segBtn, "border-s border-black/10", visit.status === "missed" ? "bg-red-600 text-white" : "hover:bg-red-50 hover:text-red-700")}>
+                                      <UserX className="size-4" />
+                                      {t.missed}
+                                    </button>
+                                  </div>
+                                  <button type="button" onClick={() => void cyclePay(visit.id, visit.pay).catch(report)} className={btn("soft", "sm")}>
+                                    <Wallet className="size-4" />
+                                    {payText(visit.pay)}
+                                  </button>
+                                  <IconAction label={t.receipt} onClick={() => setReceipt(visit)}><Receipt /></IconAction>
+                                  {visit.phone ? (
+                                    <IconAction
+                                      label={t.whatsapp}
+                                      href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، بنفكرك بميعادك في ${spec.clinic.name}.` : `Hello ${visit.name}, this is a reminder of your appointment at ${spec.clinic.name}.`)}
+                                    >
+                                      <MessageCircle />
+                                    </IconAction>
+                                  ) : null}
+                                  {visit.status === "arrived" && visit.phone ? (
+                                    <a
+                                      href={whatsAppLink(visit.phone, locale === "ar" ? `مرحباً ${visit.name}، شكراً لزيارتك ${spec.clinic.name}. لو عايز متابعة، رد على الرسالة.` : `Hello ${visit.name}, thank you for visiting ${spec.clinic.name}. Reply if you want a follow-up.`)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={btn("outline", "sm")}
+                                    >
+                                      {t.followUp}
+                                    </a>
+                                  ) : null}
+                                  <IconAction label={t.cancelVisit} danger onClick={() => void changeStatus(visit.id, "cancelled").catch(report)}><Ban /></IconAction>
+                                </div>
+                              ) : null}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Empty>{t.noDayAppointments}</Empty>
+                    )}
+                  </div>
+
+                  <div className="grid gap-5">
+                    {receipt ? (
+                      <div className={cn(panel, "border-brand/30")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="flex items-center gap-2 font-bold"><Receipt className="size-4 text-brand" />{t.receipt}</h3>
+                          <button type="button" onClick={() => setReceipt(null)} className="no-print rounded-lg p-1 text-black/40 hover:bg-black/5 hover:text-black" aria-label={t.back}>✕</button>
+                        </div>
+                        <dl className="mt-3 grid gap-1.5 text-sm">
+                          <p className="text-base font-bold">{receipt.name}</p>
+                          <p className="text-black/60">{receipt.serviceName}</p>
+                          <p className="text-black/60">{staffDayLabel} · {formatSlot(receipt.time, locale)}</p>
+                          <div className="mt-2 flex items-center justify-between border-t border-dashed border-black/15 pt-3">
+                            <b className="text-brand">{receipt.price}</b>
+                            <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", payTone[receipt.pay])}>{payText(receipt.pay)}</span>
+                          </div>
+                        </dl>
+                        <button type="button" onClick={() => window.print()} className={btn("outline", "sm", "no-print mt-4 w-full")}>
+                          <Printer className="size-4" />
+                          {t.printDay}
+                        </button>
+                      </div>
+                    ) : null}
+                    <div className={cn(panel, "p-0")}>
+                      <PanelHead icon={<Clock />} title={t.openSlots} count={freeSlots.filter((slot) => !slot.blocked).length} />
+                      {freeSlots.length ? (
+                        <ul className="grid gap-1 p-2">
+                          {freeSlots.map((slot) => (
+                            <li key={slot.time} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-black/[0.02]">
+                              <span className="flex items-center gap-2">
+                                <span className={cn("size-2 rounded-full", slot.blocked ? "bg-red-400" : "bg-emerald-500")} />
+                                <span className={cn("font-latin text-sm font-bold", slot.blocked && "text-black/40 line-through")}>{formatSlot(slot.time, locale)}</span>
+                                <span className="text-xs text-black/45">{slot.blocked ? t.blocked : t.free}</span>
+                              </span>
+                              <IconAction
+                                label={slot.blocked ? t.unblockSlot(formatSlot(slot.time, locale)) : t.blockSlot(formatSlot(slot.time, locale))}
+                                onClick={() => void toggleBlock(slot.time, !slot.blocked).catch(report)}
+                              >
+                                {slot.blocked ? <LockOpen /> : <Lock />}
+                              </IconAction>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <Empty>—</Empty>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </>
             ) : null}
-            </>
-            ) : null}
+
             {staffTab === "report" && board ? (
-              <div className="no-print grid gap-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <Stat value={String(board.report.booked)} label={t.dayCount} />
-                  <Stat value={String(board.report.arrived)} label={t.reportArrived} />
-                  <Stat value={String(board.report.missed)} label={t.reportMissed} />
-                  <Stat value={String(board.report.due)} label={t.reportDue} />
+              <div className="no-print grid gap-5">
+                <div className={cn(panel, "grid gap-4")}>
+                  <h3 className="flex items-center gap-2 font-bold"><CalendarDays className="size-4 text-brand" />{staffDayLabel}</h3>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <Stat icon={<CalendarDays />} value={board.report.booked} label={t.dayCount} />
+                    <Stat icon={<UserCheck />} value={board.report.arrived} label={t.reportArrived} />
+                    <Stat icon={<UserX />} value={board.report.missed} label={t.reportMissed} />
+                    <Stat icon={<Wallet />} value={board.report.due} label={t.reportDue} />
+                  </div>
                 </div>
                 {board.week ? (
-                  <div className="border border-black/10 bg-white p-4">
-                    <h3 className="mb-3 font-bold">{t.weekReport}</h3>
-                    <div className="grid grid-cols-3 gap-3">
-                      <Stat value={String(board.week.booked)} label={t.dayCount} />
-                      <Stat value={String(board.week.arrived)} label={t.reportArrived} />
-                      <Stat value={String(board.week.missed)} label={t.reportMissed} />
+                  <div className={cn(panel, "grid gap-4")}>
+                    <h3 className="flex items-center gap-2 font-bold"><ChartColumn className="size-4 text-brand" />{t.weekReport}</h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <Stat icon={<CalendarDays />} value={board.week.booked} label={t.dayCount} />
+                      <Stat icon={<UserCheck />} value={board.week.arrived} label={t.reportArrived} />
+                      <Stat icon={<UserX />} value={board.week.missed} label={t.reportMissed} />
                     </div>
                   </div>
                 ) : null}
+                <a href={`/admin?clinic=${spec.id}`} className={btn("outline", "md", "justify-self-start")}>
+                  <ChartColumn className="size-4" />
+                  {t.overviewTab}
+                </a>
               </div>
             ) : null}
+
             {staffTab === "patients" && board ? (
-              <div className="no-print grid gap-6">
-                <form className="flex flex-wrap gap-2 border border-black/10 bg-white p-4" onSubmit={(event) => {
-                  event.preventDefault();
-                  const q = new FormData(event.currentTarget).get("q");
-                  void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&q=${encodeURIComponent(String(q || ""))}`)
-                    .then(setPatientHits)
-                    .catch(report);
-                }}>
-                  <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className="min-w-60 flex-1 border border-black/15 bg-white px-3 py-2" />
-                  <button type="submit" className={btn("primary", "md")}>{t.searchPatients}</button>
-                </form>
-                {patientHits.map((hit) => (
-                  <p key={hit.phone} className="border-b border-black/10 py-2">{hit.name} · <span className="font-latin" dir="ltr">{hit.phone}</span>{hit.note ? ` · ${hit.note}` : ""}</p>
-                ))}
-                <div className="border border-black/10 bg-white p-4">
-                  <h3 className="mb-3 font-bold">{t.waitlist}</h3>
-                  {board.waitlist.length ? board.waitlist.map((item) => (
-                    <p key={item.id} className="border-b border-black/10 py-2 last:border-b-0">{item.name} · {formatSlot(item.time, locale)} · {item.serviceName}</p>
-                  )) : <p className="text-sm text-black/60">—</p>}
-                </div>
-                <div className="grid gap-3">
-                  {board.patients.length ? board.patients.map((patient, index) => (
-                    <form key={`${patient.phone}-${index}`} className="grid gap-2 border border-black/10 bg-white p-4" onSubmit={(event) => {
+              <div className="no-print grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+                <div className="grid gap-5">
+                  <form
+                    className={cn(panel, "flex flex-wrap gap-2")}
+                    onSubmit={(event) => {
                       event.preventDefault();
-                      const note = new FormData(event.currentTarget).get("note");
-                      void api(withLang(`/api/specialties/${spec.id}/patients`, locale), {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ phone: patient.phone, note }),
-                      }).then(() => loadDay(dateKey)).catch(report);
-                    }}>
-                      <strong>{patient.name}</strong>
-                      <span className="font-latin text-sm" dir="ltr">{patient.phone}</span>
-                      <label className="text-sm font-bold">{t.note}
-                        <input name="note" defaultValue={patient.note} className="mt-1 w-full border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                      <button type="submit" className={btn("outline", "md", "justify-self-start")}>{t.saveNote}</button>
-                    </form>
-                  )) : <p className="border border-black/10 bg-white p-4 text-sm text-black/60">{t.noPatients}</p>}
+                      const q = new FormData(event.currentTarget).get("q");
+                      void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&q=${encodeURIComponent(String(q || ""))}`)
+                        .then(setPatientHits)
+                        .catch(report);
+                    }}
+                  >
+                    <span className="relative min-w-60 flex-1">
+                      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-black/35" />
+                      <input name="q" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder={t.searchPatients} className={cn(field, "ps-9")} />
+                    </span>
+                    <button type="submit" className={btn("primary", "md")}>
+                      <Search className="size-4" />
+                      {t.searchPatients}
+                    </button>
+                    {patientHits.length ? (
+                      <ul className="mt-2 w-full divide-y divide-black/5 rounded-xl border border-black/5">
+                        {patientHits.map((hit) => (
+                          <li key={hit.phone} className="flex flex-wrap items-center gap-x-2 px-3 py-2 text-sm">
+                            <b>{hit.name}</b>
+                            <span className="font-latin text-black/55" dir="ltr">{hit.phone}</span>
+                            {hit.note ? <span className="text-black/55">· {hit.note}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </form>
+                  <div className={cn(panel, "p-0")}>
+                    <PanelHead icon={<UsersRound />} title={t.staffPatients} hint={staffDayLabel} count={board.patients.length} />
+                    {board.patients.length ? (
+                      <ul className="divide-y divide-black/5">
+                        {board.patients.map((patient, index) => (
+                          <li key={`${patient.phone}-${index}`}>
+                            <form
+                              className="grid gap-3 px-5 py-4"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const note = new FormData(event.currentTarget).get("note");
+                                void api(withLang(`/api/specialties/${spec.id}/patients`, locale), {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ phone: patient.phone, note }),
+                                }).then(() => loadDay(dateKey)).catch(report);
+                              }}
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 text-sm font-bold text-brand">{initialOf(patient.name)}</span>
+                                <div className="min-w-0">
+                                  <p className="truncate font-bold">{patient.name}</p>
+                                  <p className="font-latin text-xs text-black/50" dir="ltr">{patient.phone}</p>
+                                </div>
+                              </div>
+                              <div className="flex gap-2">
+                                <span className="relative flex-1">
+                                  <StickyNote className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-black/30" />
+                                  <input name="note" defaultValue={patient.note} placeholder={t.note} aria-label={t.note} className={cn(field, "ps-9")} />
+                                </span>
+                                <button type="submit" className={btn("outline", "md")}>
+                                  <Save className="size-4" />
+                                  {t.saveNote}
+                                </button>
+                              </div>
+                            </form>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Empty>{t.noPatients}</Empty>
+                    )}
+                  </div>
+                </div>
+                <div className={cn(panel, "p-0")}>
+                  <PanelHead icon={<Hourglass />} title={t.waitlist} count={board.waitlist.length} />
+                  {board.waitlist.length ? (
+                    <ul className="divide-y divide-black/5">
+                      {board.waitlist.map((item) => (
+                        <li key={item.id} className="px-5 py-3 text-sm">
+                          <p className="font-bold">{item.name}</p>
+                          <p className="mt-0.5 text-black/55">{formatSlot(item.time, locale)} · {item.serviceName}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Empty>—</Empty>
+                  )}
                 </div>
               </div>
             ) : null}
+
             {staffTab === "settings" && board ? (
-              <div className="no-print grid gap-4">
-                <p className="text-sm leading-7 text-black/70">{t.settingsHint}</p>
-                <form key={`${doctorId}-${board.settings.open}-${board.settings.close}-${board.settings.doctorShifts?.[doctorId]?.open || ""}-${(board.settings.doctorShifts?.[doctorId]?.offWeekdays || []).join(",")}`} className="grid gap-4" onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  const prices: Record<string, string> = {};
-                  for (const service of spec.services) prices[service.id] = String(form.get(`price-${service.id}`) || "");
-                  const stops = [...(board.settings.stops || [])];
-                  const stopDate = String(form.get("stopDate") || "");
-                  const stopPlace = String(form.get("stopPlace") || "").trim();
-                  if (spec.kind === "field" && stopDate && stopPlace) {
-                    stops.push({ id: stopDate, date: stopDate, place: stopPlace, area: String(form.get("stopArea") || stopPlace) });
-                  }
-                  setSettingsSaved(false);
-                  void api<Specialty>(withLang(`/api/specialties/${spec.id}/settings`, locale), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      lang: locale,
-                      open: form.get("open"),
-                      close: form.get("close"),
-                      step: Number(form.get("step")),
-                      closedWeekday: Number(form.get("closedWeekday")),
-                      prices,
-                      photo: form.get("photo"),
-                      stops,
-                      doctorId,
-                      doctorOpen: form.get("doctorOpen"),
-                      doctorClose: form.get("doctorClose"),
-                      offWeekdays: form.getAll("off").map(Number),
-                    }),
-                  }).then((next) => { setSpec(next); setSettingsSaved(true); return loadDay(dateKey); }).catch(report);
-                }}>
-                  <section className="border border-black/10 bg-white p-5">
-                    <h3 className="text-lg font-bold">{t.doctorShift}</h3>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {(spec.doctors ?? []).map((doctor) => (
-                        <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
-                          {doctor.name}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      <label className="grid gap-1 text-sm font-bold">
-                        {t.openTime}
-                        <input name="doctorOpen" defaultValue={board.settings.doctorShifts?.[doctorId]?.open || ""} dir="ltr" placeholder="12:00" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                      <label className="grid gap-1 text-sm font-bold">
-                        {t.closeTime}
-                        <input name="doctorClose" defaultValue={board.settings.doctorShifts?.[doctorId]?.close || ""} dir="ltr" placeholder="20:00" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                    </div>
-                    <p className="mt-4 text-sm font-bold">{t.doctorOff}</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                        <label key={day} className="flex items-center gap-2 border border-black/10 px-3 py-2 text-sm">
-                          <input type="checkbox" name="off" value={day} defaultChecked={board.settings.doctorShifts?.[doctorId]?.offWeekdays?.includes(day)} />
-                          {weekdayByIndex(day, locale)}
-                        </label>
-                      ))}
-                    </div>
-                  </section>
-                  <section className="border border-black/10 bg-white p-5">
-                    <h3 className="text-lg font-bold">{t.hours}</h3>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                      <label className="grid gap-1 text-sm font-bold">
-                        {t.openTime}
-                        <input name="open" defaultValue={board.settings.open} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                      <label className="grid gap-1 text-sm font-bold">
-                        {t.closeTime}
-                        <input name="close" defaultValue={board.settings.close} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                      <label className="grid gap-1 text-sm font-bold">
-                        {t.slotStep}
-                        <input name="step" defaultValue={String(board.settings.step)} dir="ltr" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                      </label>
-                    </div>
-                    {spec.kind === "field" ? null : (
-                      <label className="mt-4 grid max-w-xs gap-1 text-sm font-bold">
-                        {t.closedDay}
-                        <select name="closedWeekday" defaultValue={String(board.settings.closedWeekday)} className="border border-black/15 px-3 py-2 font-normal">
-                          {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{weekdayByIndex(day, locale)}</option>)}
-                        </select>
-                      </label>
-                    )}
-                  </section>
-                  <section className="border border-black/10 bg-white p-5">
-                    <h3 className="text-lg font-bold">{t.pricesTitle}</h3>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="no-print grid gap-5">
+                <p className="rounded-2xl bg-brand/5 px-4 py-3 text-sm leading-7 text-black/70">{t.settingsHint}</p>
+                <form
+                  key={`${doctorId}-${board.settings.open}-${board.settings.close}-${board.settings.doctorShifts?.[doctorId]?.open || ""}-${(board.settings.doctorShifts?.[doctorId]?.offWeekdays || []).join(",")}`}
+                  className="grid gap-5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    const prices: Record<string, string> = {};
+                    for (const service of spec.services) prices[service.id] = String(form.get(`price-${service.id}`) || "");
+                    const stops = [...(board.settings.stops || [])];
+                    const stopDate = String(form.get("stopDate") || "");
+                    const stopPlace = String(form.get("stopPlace") || "").trim();
+                    if (spec.kind === "field" && stopDate && stopPlace) {
+                      stops.push({ id: stopDate, date: stopDate, place: stopPlace, area: String(form.get("stopArea") || stopPlace) });
+                    }
+                    setSettingsSaved(false);
+                    void api<Specialty>(withLang(`/api/specialties/${spec.id}/settings`, locale), {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        lang: locale,
+                        open: form.get("open"),
+                        close: form.get("close"),
+                        step: Number(form.get("step")),
+                        closedWeekday: Number(form.get("closedWeekday")),
+                        prices,
+                        photo: form.get("photo"),
+                        stops,
+                        doctorId,
+                        doctorOpen: form.get("doctorOpen"),
+                        doctorClose: form.get("doctorClose"),
+                        offWeekdays: form.getAll("off").map(Number),
+                      }),
+                    }).then((next) => { setSpec(next); setSettingsSaved(true); return loadDay(dateKey); }).catch(report);
+                  }}
+                >
+                  <div className="grid items-start gap-5 lg:grid-cols-2">
+                    <section className={cn(panel, "grid gap-4")}>
+                      <h3 className="flex items-center gap-2 font-bold"><UserCheck className="size-4 text-brand" />{t.doctorShift}</h3>
+                      <div className="flex flex-wrap gap-2">
+                        {(spec.doctors ?? []).map((doctor) => (
+                          <button key={doctor.id} type="button" onClick={() => setDoctorId(doctor.id)} className={chip(doctor.id === doctorId)}>
+                            {doctor.name}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <FieldLabel label={t.openTime}>
+                          <input name="doctorOpen" defaultValue={board.settings.doctorShifts?.[doctorId]?.open || ""} dir="ltr" placeholder="12:00" className={cn(field, "font-latin")} />
+                        </FieldLabel>
+                        <FieldLabel label={t.closeTime}>
+                          <input name="doctorClose" defaultValue={board.settings.doctorShifts?.[doctorId]?.close || ""} dir="ltr" placeholder="20:00" className={cn(field, "font-latin")} />
+                        </FieldLabel>
+                      </div>
+                      <div>
+                        <p className="mb-2 text-sm font-bold">{t.doctorOff}</p>
+                        <div className="flex flex-wrap gap-2">
+                          {[0, 1, 2, 3, 4, 5, 6].map((weekday) => (
+                            <label
+                              key={weekday}
+                              className="flex cursor-pointer items-center gap-2 rounded-full border border-black/10 px-3 py-1.5 text-sm font-semibold text-black/65 transition has-[:checked]:border-brand has-[:checked]:bg-brand/10 has-[:checked]:text-brand"
+                            >
+                              <input type="checkbox" name="off" value={weekday} defaultChecked={board.settings.doctorShifts?.[doctorId]?.offWeekdays?.includes(weekday)} className="size-3.5 accent-[var(--color-brand)]" />
+                              {weekdayByIndex(weekday, locale)}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+                    <section className={cn(panel, "grid gap-4")}>
+                      <h3 className="flex items-center gap-2 font-bold"><Clock className="size-4 text-brand" />{t.hours}</h3>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <FieldLabel label={t.openTime}>
+                          <input name="open" defaultValue={board.settings.open} dir="ltr" className={cn(field, "font-latin")} />
+                        </FieldLabel>
+                        <FieldLabel label={t.closeTime}>
+                          <input name="close" defaultValue={board.settings.close} dir="ltr" className={cn(field, "font-latin")} />
+                        </FieldLabel>
+                        <FieldLabel label={t.slotStep}>
+                          <input name="step" defaultValue={String(board.settings.step)} dir="ltr" className={cn(field, "font-latin")} />
+                        </FieldLabel>
+                      </div>
+                      {spec.kind === "field" ? null : (
+                        <FieldLabel label={t.closedDay}>
+                          <select name="closedWeekday" defaultValue={String(board.settings.closedWeekday)} className={field}>
+                            {[0, 1, 2, 3, 4, 5, 6].map((weekday) => <option key={weekday} value={weekday}>{weekdayByIndex(weekday, locale)}</option>)}
+                          </select>
+                        </FieldLabel>
+                      )}
+                    </section>
+                  </div>
+                  <section className={cn(panel, "grid gap-4")}>
+                    <h3 className="flex items-center gap-2 font-bold"><Wallet className="size-4 text-brand" />{t.pricesTitle}</h3>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {spec.services.map((service) => (
-                        <label key={service.id} className="grid gap-1 text-sm font-bold">
-                          {service.name}
-                          <input name={`price-${service.id}`} defaultValue={board.settings.prices[service.id] || service.price} className="border border-black/15 px-3 py-2 font-normal" />
-                        </label>
+                        <FieldLabel key={service.id} label={service.name}>
+                          <input name={`price-${service.id}`} defaultValue={board.settings.prices[service.id] || service.price} className={field} />
+                        </FieldLabel>
                       ))}
                     </div>
                   </section>
-                  <section className="border border-black/10 bg-white p-5">
-                    <label className="grid gap-1 text-sm font-bold">
-                      {t.photoLabel}
-                      <input name="photo" defaultValue={board.settings.photo} dir="ltr" placeholder="https://" className="font-latin border border-black/15 px-3 py-2 font-normal" />
-                    </label>
+                  <section className={cn(panel, "grid gap-4")}>
+                    <FieldLabel label={t.photoLabel}>
+                      <input name="photo" defaultValue={board.settings.photo} dir="ltr" placeholder="https://" className={cn(field, "font-latin")} />
+                    </FieldLabel>
                     {spec.kind === "field" ? (
-                      <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                        <input name="stopDate" type="date" className="border border-black/15 px-3 py-2" />
-                        <input name="stopPlace" className="border border-black/15 px-3 py-2" />
-                        <input name="stopArea" className="border border-black/15 px-3 py-2" />
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <input name="stopDate" type="date" className={field} />
+                        <input name="stopPlace" className={field} />
+                        <input name="stopArea" className={field} />
                       </div>
                     ) : null}
                   </section>
-                  <div className="flex flex-wrap items-center gap-4">
-                    <button type="submit" className={btn("primary", "lg")}>{t.saveClinic}</button>
-                    {settingsSaved ? <p className="text-sm font-bold text-brand">{t.settingsSaved}</p> : null}
+                  <div className={cn(panel, "sticky bottom-4 flex flex-wrap items-center justify-between gap-3 py-3")}>
+                    <button type="button" onClick={() => void clearBookings().catch(report)} className={btn("ghost", "md", "text-black/55 hover:text-red-600")}>
+                      {t.clearDemo}
+                    </button>
+                    <div className="flex items-center gap-3">
+                      {settingsSaved ? <p className="text-sm font-bold text-emerald-600">{t.settingsSaved}</p> : null}
+                      <button type="submit" className={btn("primary", "md")}>
+                        <Save className="size-4" />
+                        {t.saveClinic}
+                      </button>
+                    </div>
                   </div>
                 </form>
-                <button type="button" onClick={() => void clearBookings().catch(report)} className={btn("ghost", "md", "justify-self-start text-black/60 hover:text-red-600")}>
-                  {t.clearDemo}
-                </button>
               </div>
             ) : null}
           </section>
@@ -1319,12 +1485,96 @@ function LangButton({ active, onClick, children }: { active: boolean; onClick: (
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+const panel = "rounded-2xl border border-black/[0.06] bg-white p-5 shadow-sm shadow-black/[0.02]";
+const field = "h-10 w-full rounded-xl border border-black/15 bg-white px-3 text-sm font-normal outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
+const segBtn = "inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold transition-colors";
+
+const statusTone: Record<VisitStatus, string> = {
+  new: "bg-brand/10 text-brand",
+  confirmed: "bg-sky-50 text-sky-700",
+  waiting: "bg-amber-50 text-amber-700",
+  arrived: "bg-emerald-50 text-emerald-700",
+  missed: "bg-red-50 text-red-700",
+  cancelled: "bg-black/5 text-black/50",
+};
+
+const payTone: Record<Appointment["pay"], string> = {
+  paid: "bg-emerald-50 text-emerald-700",
+  deposit: "bg-amber-50 text-amber-700",
+  due: "bg-black/5 text-black/55",
+};
+
+function Stat({ value, label, icon }: { value: number | string; label: string; icon: ReactNode }) {
   return (
-    <div className="border border-black/10 border-t-4 border-t-brand bg-white p-3 shadow-none sm:p-4">
-      <b className="block text-2xl sm:text-3xl">{value}</b>
-      <span className="text-xs text-black/70 sm:text-sm">{label}</span>
+    <div className="flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 shadow-sm shadow-black/[0.02]">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand [&_svg]:size-5">{icon}</span>
+      <div className="min-w-0">
+        <b className="font-latin block text-2xl leading-none">{value}</b>
+        <span className="mt-1 block truncate text-xs text-black/55">{label}</span>
+      </div>
     </div>
+  );
+}
+
+function PanelHead({ icon, title, hint, count }: { icon: ReactNode; title: string; hint?: string; count?: number }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-black/5 px-5 py-4">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand [&_svg]:size-4">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-bold">{title}</h3>
+        {hint ? <p className="truncate text-xs text-black/50">{hint}</p> : null}
+      </div>
+      {count !== undefined ? <span className="font-latin rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-bold text-black/60">{count}</span> : null}
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="px-5 py-10 text-center text-sm text-black/45">{children}</p>;
+}
+
+function DayPill({ active, onClick, top, main }: { active: boolean; onClick: () => void; top: string; main: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "min-w-20 shrink-0 rounded-xl border px-3 py-2 text-center transition-all duration-200",
+        active ? "border-brand bg-brand text-white shadow-md shadow-brand/25" : "border-black/10 bg-white hover:border-brand/40",
+      )}
+    >
+      <span className={cn("block truncate text-xs", active ? "text-white/80" : "text-black/50")}>{top}</span>
+      <b className="font-latin block text-xl leading-7">{main}</b>
+    </button>
+  );
+}
+
+function IconAction({ label, onClick, href, danger, children }: { label: string; onClick?: () => void; href?: string; danger?: boolean; children: ReactNode }) {
+  const className = cn(
+    "grid size-8 place-items-center rounded-lg border border-black/10 text-black/55 transition-colors [&_svg]:size-4",
+    danger ? "hover:border-red-200 hover:bg-red-50 hover:text-red-600" : "hover:border-brand/30 hover:bg-brand/5 hover:text-brand",
+  );
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" title={label} aria-label={label} className={className}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label} className={className}>
+      {children}
+    </button>
+  );
+}
+
+function FieldLabel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="grid gap-1.5 text-sm font-semibold text-black/75">
+      {label}
+      {children}
+    </label>
   );
 }
 
