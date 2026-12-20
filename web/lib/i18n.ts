@@ -148,6 +148,27 @@ export type Copy = {
   saveAppointment: string;
   adminLogout: string;
   visitDate: string;
+  username: string;
+  password: string;
+  signIn: string;
+  signInHint: string;
+  roleOwner: string;
+  roleManager: string;
+  roleDoctor: string;
+  usersTab: string;
+  usersHint: string;
+  addUser: string;
+  displayName: string;
+  linkedDoctor: string;
+  newPassword: string;
+  setPassword: string;
+  deleteUser: string;
+  passwordSaved: string;
+  userAdded: string;
+  switchClinic: string;
+  myAppointments: string;
+  myAppointmentsHint: string;
+  doctorDayOff: string;
   servicesTab: string;
   servicesHint: string;
   priceLabel: string;
@@ -326,6 +347,27 @@ export const copy: Record<Locale, Copy> = {
     saveAppointment: "احفظ الميعاد",
     adminLogout: "خروج",
     visitDate: "اليوم",
+    username: "اسم المستخدم",
+    password: "كلمة السر",
+    signIn: "دخول",
+    signInHint: "ادخلي بحسابك: الأونر يشوف كل العيادات، المدير يشوف عيادته، والدكتور يشوف مواعيده بس.",
+    roleOwner: "أونر",
+    roleManager: "مدير العيادة",
+    roleDoctor: "دكتور",
+    usersTab: "الحسابات",
+    usersHint: "كل دكتور بيدخل بحسابه ويشوف مواعيده بس",
+    addUser: "ضيفي حساب",
+    displayName: "الاسم",
+    linkedDoctor: "الدكتور المرتبط",
+    newPassword: "كلمة سر جديدة",
+    setPassword: "غيّري",
+    deleteUser: "امسحي الحساب",
+    passwordSaved: "كلمة السر اتغيرت",
+    userAdded: "الحساب اتضاف",
+    switchClinic: "العيادة",
+    myAppointments: "مواعيدي",
+    myAppointmentsHint: "سجّلي الحضور أو الغياب لكل ميعاد",
+    doctorDayOff: "مفيش شغل ليكي في اليوم ده",
     servicesTab: "الخدمات والأسعار",
     servicesHint: "سيبي السعر فاضي عشان يرجع للسعر الأصلي",
     priceLabel: "السعر",
@@ -370,6 +412,14 @@ export const copy: Record<Locale, Copy> = {
       doctor_busy: "مينفعش تشيل دكتور عليه مواعيد.",
       bad_stop: "كل محطة محتاجة يوم ومكان ومنطقة (من 1 لـ 12 محطة).",
       stop_busy: "مينفعش تشيل محطة عليها حجوزات.",
+      bad_login: "اسم المستخدم أو كلمة السر غلط.",
+      login_required: "محتاجة تسجلي دخول الأول.",
+      forbidden: "الحساب ده مش مسموحله بالخطوة دي.",
+      bad_user: "اسم المستخدم من 3 لـ 32 حرف إنجليزي أو أرقام، والاسم مطلوب.",
+      weak_password: "كلمة السر لازم تبقى 4 حروف على الأقل.",
+      username_taken: "اسم المستخدم ده موجود قبل كده.",
+      missing_user: "الحساب مش موجود.",
+      missing_doctor: "الحساب مش مربوط بدكتور.",
       request_failed: "السيرفر رفض الطلب.",
     },
   },
@@ -521,6 +571,27 @@ export const copy: Record<Locale, Copy> = {
     saveAppointment: "Save appointment",
     adminLogout: "Sign out",
     visitDate: "Date",
+    username: "Username",
+    password: "Password",
+    signIn: "Sign in",
+    signInHint: "Sign in with your account: the owner sees every clinic, a manager sees their clinic, and a doctor sees only their own appointments.",
+    roleOwner: "Owner",
+    roleManager: "Clinic manager",
+    roleDoctor: "Doctor",
+    usersTab: "Accounts",
+    usersHint: "Each doctor signs in with their own account and sees only their appointments",
+    addUser: "Add account",
+    displayName: "Name",
+    linkedDoctor: "Linked doctor",
+    newPassword: "New password",
+    setPassword: "Change",
+    deleteUser: "Delete account",
+    passwordSaved: "Password changed",
+    userAdded: "Account added",
+    switchClinic: "Clinic",
+    myAppointments: "My appointments",
+    myAppointmentsHint: "Mark each visit as arrived or missed",
+    doctorDayOff: "You have no work on this day",
     servicesTab: "Services & prices",
     servicesHint: "Leave a price empty to use the original one",
     priceLabel: "Price",
@@ -565,6 +636,14 @@ export const copy: Record<Locale, Copy> = {
       doctor_busy: "A doctor with appointments cannot be removed.",
       bad_stop: "Each stop needs a date, place, and area (1 to 12 stops).",
       stop_busy: "A stop with bookings cannot be removed.",
+      bad_login: "Wrong username or password.",
+      login_required: "Please sign in first.",
+      forbidden: "This account is not allowed to do that.",
+      bad_user: "Username must be 3 to 32 English letters or digits, and a name is required.",
+      weak_password: "Password must be at least 4 characters.",
+      username_taken: "That username is already taken.",
+      missing_user: "Account not found.",
+      missing_doctor: "This account is not linked to a doctor.",
       request_failed: "The server rejected the request.",
     },
   },

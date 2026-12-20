@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError, api, withLang } from "@/lib/api";
+import { ApiError, api, getAuth, signIn, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
 import { egyptianMobile, whatsAppLink } from "@/lib/phone";
@@ -30,6 +30,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const [waitMode, setWaitMode] = useState(false);
   const [board, setBoard] = useState<ClinicBoard | null>(null);
   const [deskInput, setDeskInput] = useState("");
+  const [deskUser, setDeskUser] = useState("");
   const [repeatSeries, setRepeatSeries] = useState(false);
   const [seriesCount, setSeriesCount] = useState(1);
   const [patientQuery, setPatientQuery] = useState("");
@@ -102,10 +103,9 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     if (!ready || !specialtyId || !dateKey) return;
     if (screen !== "time" && screen !== "staff" && screen !== "details" && screen !== "done") return;
     let active = true;
-    const code = sessionStorage.getItem(`clinic-desk:${specialtyId}`) ?? "";
     const path = withLang(`/api/specialties/${specialtyId}/days/${dateKey}`, locale);
     const doctor = doctorId ? `&doctor=${encodeURIComponent(doctorId)}` : "";
-    api<DayView>(`${code ? `${path}&code=${encodeURIComponent(code)}` : path}${doctor}`)
+    api<DayView>(`${path}${doctor}`)
       .then((next) => {
         if (active) setDay(next);
       })
@@ -137,25 +137,24 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     window.location.assign(`/clinics/${id}`);
   }
 
-  function deskCode() {
-    if (!spec) return "";
-    return sessionStorage.getItem(`clinic-desk:${spec.id}`) ?? "";
+  function staffAccess(id = spec?.id) {
+    const user = getAuth()?.user;
+    if (!user || !id) return false;
+    return user.role === "owner" || (user.role === "manager" && user.clinicId === id);
   }
 
   function dayPath(id: string, key: string) {
-    const code = sessionStorage.getItem(`clinic-desk:${id}`) ?? "";
     const path = withLang(`/api/specialties/${id}/days/${key}`, locale);
     const doctor = doctorId ? `&doctor=${encodeURIComponent(doctorId)}` : "";
-    return `${code ? `${path}&code=${encodeURIComponent(code)}` : path}${doctor}`;
+    return `${path}${doctor}`;
   }
 
   async function loadReminders(id: string) {
-    const code = sessionStorage.getItem(`clinic-desk:${id}`) ?? "";
-    if (!code) {
+    if (!staffAccess(id)) {
       setReminders([]);
       return;
     }
-    const next = await api<ReminderItem[]>(`${withLang(`/api/specialties/${id}/reminders`, locale)}&code=${encodeURIComponent(code)}`);
+    const next = await api<ReminderItem[]>(withLang(`/api/specialties/${id}/reminders`, locale));
     setReminders(next);
   }
 
@@ -164,9 +163,8 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     const next = await api<DayView>(dayPath(spec.id, key));
     setDay(next);
     setDateKey(key);
-    const code = sessionStorage.getItem(`clinic-desk:${spec.id}`) ?? "";
-    if (code) {
-      const loaded = await api<ClinicBoard>(`${withLang(`/api/specialties/${spec.id}/board`, locale)}&code=${encodeURIComponent(code)}&date=${key}`);
+    if (staffAccess()) {
+      const loaded = await api<ClinicBoard>(`${withLang(`/api/specialties/${spec.id}/board`, locale)}&date=${key}`);
       setBoard(loaded);
     }
   }
@@ -189,7 +187,11 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
 
   async function showStaff() {
     if (!spec) return;
-    if (!deskCode()) {
+    if (getAuth()?.user.role === "doctor") {
+      window.location.assign("/admin");
+      return;
+    }
+    if (!staffAccess()) {
       setDeskInput("");
       go("desk");
       return;
@@ -251,12 +253,16 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
 
   async function unlockDesk() {
     if (!spec) return;
-    await api(withLang(`/api/specialties/${spec.id}/desk`, locale), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: deskInput.trim() }),
-    });
-    sessionStorage.setItem(`clinic-desk:${spec.id}`, deskInput.trim());
+    const user = await signIn(deskUser, deskInput);
+    setDeskInput("");
+    if (user.role === "doctor") {
+      window.location.assign("/admin");
+      return;
+    }
+    if (!staffAccess()) {
+      setErrorCode("forbidden");
+      return;
+    }
     await showStaff();
   }
 
@@ -265,7 +271,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/status`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: deskCode(), status }),
+      body: JSON.stringify({ status }),
     });
     await loadDay(dateKey);
     await loadReminders(spec.id);
@@ -276,7 +282,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     await api(withLang(`/api/specialties/${spec.id}/blocks`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: deskCode(), date: dateKey, time: timeValue, blocked, doctorId }),
+      body: JSON.stringify({ date: dateKey, time: timeValue, blocked, doctorId }),
     });
     await loadDay(dateKey);
   }
@@ -287,7 +293,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/pay`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: deskCode(), pay: nextPay }),
+      body: JSON.stringify({ pay: nextPay }),
     });
     await loadDay(dateKey);
   }
@@ -299,7 +305,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     await api(withLang(`/api/specialties/${spec.id}/bookings/${item.id}/reminder`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: deskCode(), kind: item.kind }),
+      body: JSON.stringify({ kind: item.kind }),
     });
     await loadReminders(spec.id);
   }
@@ -737,16 +743,38 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
           <section className="max-w-md">
             <Heading title={t.deskTitle} hint={t.deskHint} />
             {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
-            <input
-              value={deskInput}
-              onChange={(event) => setDeskInput(event.target.value)}
-              inputMode="numeric"
-              autoComplete="off"
-              className="font-latin w-full border border-black/15 px-4 py-3 text-left text-base outline-none focus:border-brand"
-            />
-            <button type="button" onClick={() => void unlockDesk().catch(report)} className={btn("primary", "lg", "mt-4")}>
-              {t.deskAction}
-            </button>
+            <form
+              className="grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unlockDesk().catch(report);
+              }}
+            >
+              <label className="grid gap-1 text-sm font-bold">
+                {t.username}
+                <input
+                  value={deskUser}
+                  onChange={(event) => setDeskUser(event.target.value)}
+                  autoComplete="username"
+                  dir="ltr"
+                  className="font-latin w-full rounded-xl border border-black/15 px-4 py-3 text-left text-base font-normal outline-none focus:border-brand"
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {t.password}
+                <input
+                  type="password"
+                  value={deskInput}
+                  onChange={(event) => setDeskInput(event.target.value)}
+                  autoComplete="current-password"
+                  dir="ltr"
+                  className="font-latin w-full rounded-xl border border-black/15 px-4 py-3 text-left text-base font-normal outline-none focus:border-brand"
+                />
+              </label>
+              <button type="submit" disabled={!deskUser.trim() || !deskInput} className={btn("primary", "lg", "mt-1 justify-self-start")}>
+                {t.signIn}
+              </button>
+            </form>
           </section>
         ) : null}
 
@@ -919,7 +947,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                 <form className="flex flex-wrap gap-2 border border-black/10 bg-white p-4" onSubmit={(event) => {
                   event.preventDefault();
                   const q = new FormData(event.currentTarget).get("q");
-                  void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&code=${encodeURIComponent(deskCode())}&q=${encodeURIComponent(String(q || ""))}`)
+                  void api<{ phone: string; name: string; note: string }[]>(`${withLang(`/api/specialties/${spec.id}/patients/search`, locale)}&q=${encodeURIComponent(String(q || ""))}`)
                     .then(setPatientHits)
                     .catch(report);
                 }}>
@@ -943,7 +971,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       void api(withLang(`/api/specialties/${spec.id}/patients`, locale), {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ code: deskCode(), phone: patient.phone, note }),
+                        body: JSON.stringify({ phone: patient.phone, note }),
                       }).then(() => loadDay(dateKey)).catch(report);
                     }}>
                       <strong>{patient.name}</strong>
@@ -993,7 +1021,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                         void api<{ specialty: Specialty }>(withLang(`/api/specialties/${spec.id}/admin`, locale), {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ code: deskCode(), lang: locale, doctors: adminDoctors, showSeeds }),
+                          body: JSON.stringify({ lang: locale, doctors: adminDoctors, showSeeds }),
                         }).then((result) => {
                           setSpec(result.specialty);
                           setAdminSaved(true);
@@ -1038,7 +1066,6 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                       if (!dateKey) return;
                       const form = new FormData(event.currentTarget);
                       const payload = {
-                        code: deskCode(),
                         lang: locale,
                         date: dateKey,
                         time: String(form.get("time") || ""),
@@ -1109,7 +1136,6 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                      code: deskCode(),
                       lang: locale,
                       open: form.get("open"),
                       close: form.get("close"),

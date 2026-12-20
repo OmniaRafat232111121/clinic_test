@@ -6,9 +6,12 @@ import {
   Clock,
   Eye,
   EyeOff,
+  LogIn,
   LogOut,
   MapPin,
   Tag,
+  UserRound,
+  UsersRound,
   Pencil,
   Plus,
   Save,
@@ -19,7 +22,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError, api, withLang } from "@/lib/api";
+import { ApiError, api, getAuth, signIn, signOut, withLang, type Role, type StaffUser } from "@/lib/api";
+import { DoctorApp } from "@/components/doctor-app";
+import { UsersPanel } from "@/components/admin-users";
+import { Skeleton } from "@/components/ui/skeleton";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import type { AdminStop, Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -29,8 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field, OptionSelect, codeOf } from "@/components/admin-fields";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -43,56 +48,6 @@ type AdminPayload = {
   board: ClinicBoard;
   day: DayView | null;
 };
-
-type Option = { value: string; label: string };
-
-function codeOf(caught: unknown) {
-  return caught instanceof ApiError ? caught.code : "request_failed";
-}
-
-function Field({ label, htmlFor, children, className }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("grid gap-1.5", className)}>
-      <Label htmlFor={htmlFor} className="text-xs font-semibold text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-function OptionSelect({
-  name,
-  options,
-  value,
-  defaultValue,
-  onChange,
-  id,
-}: {
-  name?: string;
-  options: Option[];
-  value?: string;
-  defaultValue?: string;
-  onChange?: (value: string) => void;
-  id?: string;
-}) {
-  return (
-    <Select
-      name={name}
-      items={options}
-      value={value}
-      defaultValue={defaultValue}
-      onValueChange={(next) => onChange?.(String(next ?? ""))}
-    >
-      <SelectTrigger id={id} className="h-10 w-full bg-background">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string | number }) {
   return (
@@ -112,7 +67,10 @@ export function AdminApp() {
   const { locale, setLocale, t, ready } = useLocale();
   const [clinics, setClinics] = useState<SpecialtyListItem[]>([]);
   const [clinicId, setClinicId] = useState("");
-  const [code, setCode] = useState("");
+  const [user, setUser] = useState<StaffUser | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [spec, setSpec] = useState<Specialty | null>(null);
   const [board, setBoard] = useState<ClinicBoard | null>(null);
@@ -141,24 +99,34 @@ export function AdminApp() {
     const params = new URLSearchParams(window.location.search);
     const fromQuery = params.get("clinic") || "";
     if (fromQuery) setClinicId(fromQuery);
-    const savedCode = fromQuery ? sessionStorage.getItem(`clinic-desk:${fromQuery}`) || "" : "";
-    if (savedCode) setCode(savedCode);
+    if (!getAuth()) {
+      setChecked(true);
+      return;
+    }
+    api<{ user: StaffUser }>("/api/auth/me")
+      .then(({ user: current }) => setUser(current))
+      .catch((caught) => {
+        if (!(caught instanceof ApiError)) setOffline(true);
+      })
+      .finally(() => setChecked(true));
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
-    api<SpecialtyListItem[]>(withLang("/api/specialties", locale))
+    if (!ready || !user || user.role === "doctor") return;
+    api<SpecialtyListItem[]>(withLang("/api/me/clinics", locale))
       .then((items) => {
         setClinics(items);
         setOffline(false);
+        setClinicId((current) => (items.some((item) => item.id === current) ? current : items[0]?.id || ""));
       })
       .catch(() => setOffline(true));
-  }, [locale, ready]);
+  }, [locale, ready, user]);
 
   useEffect(() => {
-    if (!ready || unlocked || !clinicId || !code || !dateKey) return;
-    void unlock();
-  }, [ready, clinicId, code, unlocked, dateKey]);
+    if (!ready || !user || user.role === "doctor" || !clinicId || !dateKey) return;
+    if (spec?.id === clinicId) return;
+    void loadAdmin(clinicId, dateKey, "").catch(fail);
+  }, [ready, user, clinicId, dateKey]);
 
   function fail(caught: unknown) {
     const next = codeOf(caught);
@@ -166,13 +134,13 @@ export function AdminApp() {
     if (unlocked) toast.error(t.errors[next] || t.errors.request_failed);
   }
 
-  async function loadAdmin(nextClinic = clinicId, nextCode = code, nextDate = dateKey, nextDoctor = doctorId) {
-    const query = `${withLang(`/api/specialties/${nextClinic}/admin`, locale)}&code=${encodeURIComponent(nextCode)}&date=${nextDate}${nextDoctor ? `&doctor=${encodeURIComponent(nextDoctor)}` : ""}`;
+  async function loadAdmin(nextClinic = clinicId, nextDate = dateKey, nextDoctor = doctorId) {
+    const query = `${withLang(`/api/specialties/${nextClinic}/admin`, locale)}&date=${nextDate}${nextDoctor ? `&doctor=${encodeURIComponent(nextDoctor)}` : ""}`;
     const payload = await api<AdminPayload>(query);
     const stopDates = (payload.board.settings.adminStops || []).map((stop) => stop.date);
     if (payload.specialty.kind === "field" && stopDates.length && !stopDates.includes(nextDate)) {
       setDateKey(stopDates[0]);
-      return loadAdmin(nextClinic, nextCode, stopDates[0], nextDoctor);
+      return loadAdmin(nextClinic, stopDates[0], nextDoctor);
     }
     setSpec(payload.specialty);
     setBoard(payload.board);
@@ -187,34 +155,44 @@ export function AdminApp() {
     setStep(String(payload.board.settings.step || 30));
     setClosedWeekday(String(payload.board.settings.closedWeekday));
     const firstDoctor = payload.specialty.doctors[0]?.id || "";
-    setDoctorId((current) => current || nextDoctor || firstDoctor);
+    const known = (id: string) => payload.specialty.doctors.some((doctor) => doctor.id === id);
+    setDoctorId((current) => (known(nextDoctor) ? nextDoctor : known(current) ? current : firstDoctor));
     setUnlocked(true);
     setErrorCode("");
   }
 
   async function unlock() {
-    if (!clinicId || !code.trim()) return;
+    if (!username.trim() || !password) return;
     try {
-      await api(withLang(`/api/specialties/${clinicId}/desk`, locale), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: code.trim() }),
-      });
-      sessionStorage.setItem(`clinic-desk:${clinicId}`, code.trim());
-      await loadAdmin(clinicId, code.trim(), dateKey, doctorId);
+      const signed = await signIn(username, password);
+      setPassword("");
+      setErrorCode("");
+      setUser(signed);
     } catch (caught) {
       fail(caught);
     }
   }
 
-  function logout() {
-    sessionStorage.removeItem(`clinic-desk:${clinicId}`);
+  async function logout() {
+    await signOut();
+    setUser(null);
     setUnlocked(false);
-    setCode("");
+    setClinics([]);
     setSpec(null);
     setBoard(null);
     setDay(null);
     setEditing(null);
+  }
+
+  function switchClinic(next: string) {
+    if (!next || next === clinicId) return;
+    setUnlocked(false);
+    setSpec(null);
+    setBoard(null);
+    setDay(null);
+    setEditing(null);
+    setClinicId(next);
+    window.history.replaceState(null, "", `/admin?clinic=${next}`);
   }
 
   async function saveCatalog() {
@@ -225,7 +203,6 @@ export function AdminApp() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code,
           lang: locale,
           doctors,
           showSeeds,
@@ -238,7 +215,7 @@ export function AdminApp() {
           closedWeekday: Number(closedWeekday),
         }),
       });
-      await loadAdmin(spec.id, code, dateKey, doctorId);
+      await loadAdmin(spec.id, dateKey, doctorId);
       toast.success(t.adminSaved);
     } catch (caught) {
       fail(caught);
@@ -250,7 +227,6 @@ export function AdminApp() {
   async function saveVisit(form: FormData) {
     if (!spec) return;
     const payload = {
-      code,
       lang: locale,
       date: String(form.get("date") || dateKey),
       time: String(form.get("time") || ""),
@@ -274,7 +250,7 @@ export function AdminApp() {
         });
       }
       setEditing(null);
-      await loadAdmin(spec.id, code, payload.date, payload.doctorId);
+      await loadAdmin(spec.id, payload.date, payload.doctorId);
       setDateKey(payload.date);
       setDoctorId(payload.doctorId);
       toast.success(t.adminSaved);
@@ -289,9 +265,9 @@ export function AdminApp() {
       await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/status`, locale), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, status: "cancelled" }),
+        body: JSON.stringify({ status: "cancelled" }),
       });
-      await loadAdmin(spec.id, code, dateKey, doctorId);
+      await loadAdmin(spec.id, dateKey, doctorId);
     } catch (caught) {
       fail(caught);
     }
@@ -305,11 +281,15 @@ export function AdminApp() {
   const pickDay = (key: string) => {
     if (!spec) return;
     setDateKey(key);
-    void loadAdmin(spec.id, code, key, doctorId).catch(fail);
+    void loadAdmin(spec.id, key, doctorId).catch(fail);
   };
   const visits = (day?.appointments ?? []).filter((item) => item.status !== "cancelled");
   const updateDoctor = (index: number, patch: Partial<AdminDoctor>) =>
     setDoctors((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+
+  const roleLabel = (role: Role) => (role === "owner" ? t.roleOwner : role === "manager" ? t.roleManager : t.roleDoctor);
+
+  if (user?.role === "doctor") return <DoctorApp user={user} onLogout={() => void logout()} />;
 
   const saveBar = (
     <CardFooter className="justify-end gap-3">
@@ -350,8 +330,14 @@ export function AdminApp() {
                 </Button>
               ))}
             </div>
-            {unlocked ? (
-              <Button variant="outline" size="sm" className="h-8" onClick={logout}>
+            {user ? (
+              <Badge variant="secondary" className="hidden h-7 gap-1.5 px-2.5 sm:inline-flex">
+                <UserRound />
+                {user.name} · {roleLabel(user.role)}
+              </Badge>
+            ) : null}
+            {user ? (
+              <Button variant="outline" size="sm" className="h-8" onClick={() => void logout()}>
                 <LogOut />
                 <span className="hidden sm:inline">{t.adminLogout}</span>
               </Button>
@@ -371,69 +357,83 @@ export function AdminApp() {
           </Card>
         ) : null}
 
-        {!unlocked ? (
+        {!checked ? null : !user ? (
           <Card className="mx-auto mt-6 w-full max-w-md shadow-sm">
             <CardHeader>
               <div className="mb-2 flex size-11 items-center justify-center rounded-xl bg-secondary text-primary">
                 <ShieldCheck className="size-5" />
               </div>
               <CardTitle className="text-xl font-bold">{t.adminTitle}</CardTitle>
-              <CardDescription>{t.adminPick}</CardDescription>
+              <CardDescription>{t.signInHint}</CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-4">
-              <div className="grid gap-2">
-                {clinics.map((clinic) => {
-                  const active = clinic.id === clinicId;
-                  return (
-                    <button
-                      key={clinic.id}
-                      type="button"
-                      onClick={() => setClinicId(clinic.id)}
-                      className={cn(
-                        "flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-start transition-colors",
-                        active ? "border-primary bg-secondary ring-2 ring-primary/15" : "hover:bg-muted",
-                      )}
-                    >
-                      <span>
-                        <span className="block font-semibold">{clinic.label}</span>
-                        <span className="block text-xs text-muted-foreground">{clinic.area}</span>
-                      </span>
-                      <span className={cn("size-4 shrink-0 rounded-full border-2", active ? "border-primary bg-primary shadow-[inset_0_0_0_2px_white]" : "border-input")} />
-                    </button>
-                  );
-                })}
-              </div>
-              <Field label={t.deskTitle} htmlFor="desk-code">
-                <Input
-                  id="desk-code"
-                  type="password"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void unlock();
-                  }}
-                  inputMode="numeric"
-                  dir="ltr"
-                  className="font-latin h-10 text-center tracking-[0.4em]"
-                />
-              </Field>
-              {error ? <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{error}</p> : null}
-              <Button size="lg" className="h-10" disabled={!clinicId || !code.trim()} onClick={() => void unlock()}>
-                {t.adminOpen}
-              </Button>
+            <CardContent>
+              <form
+                className="grid gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void unlock();
+                }}
+              >
+                <Field label={t.username} htmlFor="login-username">
+                  <Input
+                    id="login-username"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    dir="ltr"
+                    className="font-latin h-10"
+                  />
+                </Field>
+                <Field label={t.password} htmlFor="login-password">
+                  <Input
+                    id="login-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    dir="ltr"
+                    className="font-latin h-10"
+                  />
+                </Field>
+                {error ? <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{error}</p> : null}
+                <Button type="submit" size="lg" className="h-10" disabled={!username.trim() || !password}>
+                  <LogIn />
+                  {t.signIn}
+                </Button>
+              </form>
             </CardContent>
           </Card>
-        ) : spec && board ? (
+        ) : !unlocked || !spec || !board ? (
+          <div className="grid gap-3">
+            <Skeleton className="h-16 w-full" />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-20" />)}
+            </div>
+            <Skeleton className="h-80 w-full" />
+            {error ? <p className="font-semibold text-destructive">{error}</p> : null}
+          </div>
+        ) : (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-2xl font-bold">{spec.clinic.name}</h1>
                   <Badge variant="secondary">{spec.label}</Badge>
                   <Badge variant="outline">{isField ? <MapPin /> : <Stethoscope />}{isField ? t.kindField : t.kindFixed}</Badge>
                 </div>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.adminHint}</p>
               </div>
+              {user.role === "owner" && clinics.length > 1 ? (
+                <div className="w-56">
+                  <Field label={t.switchClinic}>
+                    <OptionSelect
+                      value={clinicId}
+                      onChange={switchClinic}
+                      options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.label} · ${clinic.area}` }))}
+                    />
+                  </Field>
+                </div>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -453,6 +453,7 @@ export function AdminApp() {
                 <TabsTrigger value="services" className="px-4"><Tag />{t.servicesTab}</TabsTrigger>
                 <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
                 {isField ? <TabsTrigger value="stops" className="px-4"><MapPin />{t.stopsTab}</TabsTrigger> : null}
+                <TabsTrigger value="users" className="px-4"><UsersRound />{t.usersTab}</TabsTrigger>
                 <TabsTrigger value="appointments" className="px-4"><CalendarDays />{t.dayAppointments}</TabsTrigger>
               </TabsList>
 
@@ -743,7 +744,7 @@ export function AdminApp() {
                             className={cn("h-8 rounded-full px-3", doctor.id === doctorId && "border-primary/40")}
                             onClick={() => {
                               setDoctorId(doctor.id);
-                              void loadAdmin(spec.id, code, dateKey, doctor.id).catch(fail);
+                              void loadAdmin(spec.id, dateKey, doctor.id).catch(fail);
                             }}
                           >
                             <Stethoscope />
@@ -877,9 +878,13 @@ export function AdminApp() {
                   </Card>
                 </div>
               </TabsContent>
+
+              <TabsContent value="users">
+                <UsersPanel clinicId={spec.id} me={user} onError={fail} />
+              </TabsContent>
             </Tabs>
           </>
-        ) : null}
+        )}
       </main>
     </div>
   );

@@ -581,6 +581,39 @@ export function setBookingStatus(spec, bookingId, status) {
   return { status: 200, ok: true };
 }
 
+export function bookingDoctor(spec, bookingId) {
+  const found = ensureBooking(spec, bookingId);
+  return found ? found.booking.doctorId || doctorsOf(spec)[0].id : "";
+}
+
+export function doctorDay(spec, doctorId, dateKey, lang = "ar") {
+  const doctor = doctorsOf(spec).find((item) => item.id === doctorId);
+  if (!doctor) return null;
+  return {
+    clinic: {
+      id: spec.id,
+      kind: spec.kind || "fixed",
+      label: text(spec.label, lang),
+      name: text(spec.clinic.name, lang),
+      closedWeekday: activeClosed(spec),
+      stops: stopsFor(spec).map((stop) => ({ date: stop.date, place: text(stop.place, lang), area: text(stop.area, lang) })),
+    },
+    doctor: { id: doctor.id, name: text(doctor.name, lang), offWeekdays: doctorShift(spec, doctor.id).offWeekdays },
+    day: dateKey ? dayView(spec, dateKey, lang, true, doctor.id) : null,
+  };
+}
+
+export function staffSeed() {
+  return specialties.flatMap((spec) => [
+    { username: `${spec.id}-manager`, name: text(spec.clinic.name, "ar"), role: "manager", clinicId: spec.id },
+    ...doctorsOf(spec).map((doctor) => ({ username: doctor.id, name: text(doctor.name, "ar"), role: "doctor", clinicId: spec.id, doctorId: doctor.id })),
+  ]);
+}
+
+export function clinicDoctors(spec) {
+  return doctorsOf(spec).map((doctor) => ({ id: doctor.id, name: text(doctor.name, "ar") }));
+}
+
 export function setBlock(spec, dateKey, time, blocked, doctorId = "") {
   const doctor = String(doctorId || doctorsOf(spec)[0].id);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !activeSlots(spec).includes(time)) {

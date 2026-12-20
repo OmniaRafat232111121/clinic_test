@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { DatabaseSync } from "node:sqlite";
@@ -57,6 +58,20 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
     clinic_id TEXT PRIMARY KEY,
     data TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    clinic_id TEXT NOT NULL DEFAULT '',
+    doctor_id TEXT NOT NULL DEFAULT '',
+    password TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_bookings_clinic_date ON bookings(clinic_id, date_key);
   CREATE INDEX IF NOT EXISTS idx_blocks_clinic_date ON blocks(clinic_id, date_key);
@@ -326,4 +341,83 @@ export function saveClinic(specialtyId, bookings, blocks) {
 
 export function saveSpecialtyBookings(specialtyId, bookings) {
   savePart(specialtyId, { bookings });
+}
+
+const sessionDays = 7;
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `${salt}:${crypto.scryptSync(String(password), salt, 32).toString("hex")}`;
+}
+
+function passwordMatches(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  const given = crypto.scryptSync(String(password), salt, 32);
+  return crypto.timingSafeEqual(given, Buffer.from(hash, "hex"));
+}
+
+function mapUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    role: row.role,
+    clinicId: row.clinic_id || "",
+    doctorId: row.doctor_id || "",
+  };
+}
+
+export function countUsers() {
+  return db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
+}
+
+export function userById(id) {
+  return mapUser(db.prepare("SELECT * FROM users WHERE id = ?").get(id));
+}
+
+export function usersFor(clinicId) {
+  return db.prepare("SELECT * FROM users WHERE clinic_id = ? ORDER BY role, username").all(clinicId).map(mapUser);
+}
+
+export function createUser({ username, name, role, clinicId = "", doctorId = "", password }) {
+  const id = `user-${crypto.randomUUID()}`;
+  db.prepare("INSERT INTO users (id, username, name, role, clinic_id, doctor_id, password) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(id, username, name, role, clinicId, doctorId, hashPassword(password));
+  return userById(id);
+}
+
+export function usernameTaken(username) {
+  return Boolean(db.prepare("SELECT 1 FROM users WHERE username = ?").get(username));
+}
+
+export function setUserPassword(id, password) {
+  db.prepare("UPDATE users SET password = ? WHERE id = ?").run(hashPassword(password), id);
+  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+}
+
+export function deleteUser(id) {
+  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+  db.prepare("DELETE FROM users WHERE id = ?").run(id);
+}
+
+export function login(username, password) {
+  const row = db.prepare("SELECT * FROM users WHERE username = ?").get(String(username || "").trim());
+  if (!row || !passwordMatches(password, row.password)) return null;
+  const token = crypto.randomBytes(32).toString("hex");
+  db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
+  db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, row.id, Date.now() + sessionDays * 86400000);
+  return { token, user: mapUser(row) };
+}
+
+export function sessionUser(token) {
+  if (!token) return null;
+  const row = db.prepare("SELECT user_id, expires_at FROM sessions WHERE token = ?").get(token);
+  if (!row || row.expires_at < Date.now()) return null;
+  return userById(row.user_id);
+}
+
+export function logout(token) {
+  db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
 }
