@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   CalendarDays,
+  ChartColumn,
   Clock,
   Eye,
   EyeOff,
@@ -25,6 +26,7 @@ import { toast } from "sonner";
 import { ApiError, api, getAuth, signIn, signOut, withLang, type Role, type StaffUser } from "@/lib/api";
 import { DoctorApp } from "@/components/doctor-app";
 import { UsersPanel } from "@/components/admin-users";
+import { StatsPanel } from "@/components/admin-stats";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import type { AdminStop, Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
@@ -447,8 +449,9 @@ export function AdminApp() {
               <Stat icon={<CalendarDays className="size-5" />} label={t.statBooked} value={visits.length} />
             </div>
 
-            <Tabs defaultValue="doctors" className="gap-4">
+            <Tabs defaultValue="overview" className="gap-4">
               <TabsList className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit">
+                <TabsTrigger value="overview" className="px-4"><ChartColumn />{t.overviewTab}</TabsTrigger>
                 <TabsTrigger value="doctors" className="px-4"><Stethoscope />{t.doctorsTitle}</TabsTrigger>
                 <TabsTrigger value="services" className="px-4"><Tag />{t.servicesTab}</TabsTrigger>
                 <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
@@ -456,6 +459,10 @@ export function AdminApp() {
                 <TabsTrigger value="users" className="px-4"><UsersRound />{t.usersTab}</TabsTrigger>
                 <TabsTrigger value="appointments" className="px-4"><CalendarDays />{t.dayAppointments}</TabsTrigger>
               </TabsList>
+
+              <TabsContent value="overview">
+                <StatsPanel clinicId={spec.id} onError={fail} />
+              </TabsContent>
 
               <TabsContent value="doctors">
                 <Card className="shadow-sm">

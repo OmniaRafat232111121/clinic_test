@@ -3,6 +3,7 @@ import {
   bookingDoctor,
   clinicBoard,
   clinicDoctors,
+  clinicStats,
   doctorDay,
   followUpText,
   joinWaitlist,
@@ -246,6 +247,10 @@ app.delete("/api/specialties/:id/bookings", staffRoute((_req, res, spec) => {
 
 app.get("/api/specialties/:id/board", staffRoute((req, res, spec) => {
   res.json(clinicBoard(spec, String(req.query.date || ""), language(req.query.lang)));
+}));
+
+app.get("/api/specialties/:id/stats", staffRoute((req, res, spec) => {
+  res.json(clinicStats(spec, String(req.query.date || ""), language(req.query.lang)));
 }));
 
 app.post("/api/specialties/:id/settings", staffRoute((req, res, spec) => {

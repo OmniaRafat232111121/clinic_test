@@ -189,6 +189,29 @@ export type Copy = {
   statDoctors: string;
   statSlots: string;
   statBooked: string;
+  overviewTab: string;
+  statsToday: string;
+  statsWeek: string;
+  statsAttendance: string;
+  statsPending: string;
+  statsNoAttendance: string;
+  statsDaily: string;
+  statsServices: string;
+  statsDoctors: string;
+  statsBookedLegend: string;
+  statsArrivedLegend: string;
+  statsEmpty: string;
+  statsVsLast: (diff: number) => string;
+  statsMarked: (arrived: number, missed: number) => string;
+  stepService: string;
+  stepTime: string;
+  stepDetails: string;
+  morning: string;
+  afternoon: string;
+  evening: string;
+  summaryTitle: string;
+  noSlots: string;
+  slotsOpen: (count: number) => string;
   noAppointments: string;
   slotsHint: string;
   servicesCount: (count: number) => string;
@@ -388,6 +411,29 @@ export const copy: Record<Locale, Copy> = {
     statDoctors: "دكاترة ظاهرين",
     statSlots: "مواعيد ظاهرة",
     statBooked: "حجوزات اليوم",
+    overviewTab: "نظرة عامة",
+    statsToday: "حجوزات النهارده",
+    statsWeek: "حجوزات الأسبوع",
+    statsAttendance: "نسبة الحضور",
+    statsPending: "لسه جايين النهارده",
+    statsNoAttendance: "لسه محدش اتعلّم عليه حضر أو غاب",
+    statsDaily: "الحجوزات خلال الأسبوع",
+    statsServices: "أكتر الخدمات طلباً",
+    statsDoctors: "الحجوزات لكل دكتور",
+    statsBookedLegend: "محجوز",
+    statsArrivedLegend: "حضر",
+    statsEmpty: "مفيش حجوزات الأسبوع ده",
+    statsVsLast: (diff) => (diff > 0 ? `${diff} أكتر من الأسبوع اللي فات` : diff < 0 ? `${-diff} أقل من الأسبوع اللي فات` : "زي الأسبوع اللي فات"),
+    statsMarked: (arrived, missed) => `${arrived} حضروا · ${missed} غابوا`,
+    stepService: "الخدمة",
+    stepTime: "الميعاد",
+    stepDetails: "بياناتك",
+    morning: "الصبح",
+    afternoon: "الضهر",
+    evening: "بالليل",
+    summaryTitle: "ملخص الحجز",
+    noSlots: "مفيش مواعيد في اليوم ده",
+    slotsOpen: (count) => `${count} ميعاد متاح`,
     noAppointments: "مفيش حجوزات في اليوم ده",
     slotsHint: "دوسي على الميعاد عشان تخفيه أو تظهريه للمرضى",
     servicesCount: (count) => `${count} خدمات`,
@@ -612,6 +658,29 @@ export const copy: Record<Locale, Copy> = {
     statDoctors: "Visible doctors",
     statSlots: "Visible slots",
     statBooked: "Booked this day",
+    overviewTab: "Overview",
+    statsToday: "Booked today",
+    statsWeek: "Booked this week",
+    statsAttendance: "Attendance rate",
+    statsPending: "Still expected today",
+    statsNoAttendance: "No one marked arrived or missed yet",
+    statsDaily: "Bookings this week",
+    statsServices: "Most booked services",
+    statsDoctors: "Bookings per doctor",
+    statsBookedLegend: "Booked",
+    statsArrivedLegend: "Arrived",
+    statsEmpty: "No bookings this week",
+    statsVsLast: (diff) => (diff > 0 ? `+${diff} vs last week` : diff < 0 ? `${diff} vs last week` : "Same as last week"),
+    statsMarked: (arrived, missed) => `${arrived} arrived · ${missed} missed`,
+    stepService: "Service",
+    stepTime: "Time",
+    stepDetails: "Your details",
+    morning: "Morning",
+    afternoon: "Afternoon",
+    evening: "Evening",
+    summaryTitle: "Booking summary",
+    noSlots: "No times on this day",
+    slotsOpen: (count) => `${count} open`,
     noAppointments: "No bookings on this day",
     slotsHint: "Tap a slot to hide or show it to patients",
     servicesCount: (count) => `${count} services`,

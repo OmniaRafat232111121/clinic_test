@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, Check, ClipboardList, Clock, MapPin, MessageCircle, Moon, Phone, Stethoscope, Sun, UserRound } from "lucide-react";
 import { ApiError, api, getAuth, signIn, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
 import { egyptianMobile, whatsAppLink } from "@/lib/phone";
 import type { Appointment, BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
 import { btn, chip, segment, segmentGroup, tile } from "@/lib/buttons";
+import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { useLocale } from "@/components/locale";
 
@@ -331,6 +333,15 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     : spec.kind === "field"
       ? screen === "stops" ? 1 : screen === "services" ? 2 : screen === "time" ? 3 : screen === "details" || screen === "done" ? 4 : 0
       : screen === "services" ? 1 : screen === "time" ? 2 : screen === "details" || screen === "done" ? 3 : 0;
+  const stepLabels = spec?.kind === "field" ? [t.stops, t.stepService, t.stepTime, t.stepDetails] : [t.stepService, t.stepTime, t.stepDetails];
+  const visibleDoctors = (spec?.doctors ?? []).filter((doctor) => doctor.visible !== false);
+  const doctorName = visibleDoctors.find((doctor) => doctor.id === doctorId)?.name ?? "";
+  const openSlots = (day?.slots ?? []).filter((slot) => !slot.taken && !slot.blocked).length;
+  const slotGroups = [
+    { label: t.morning, slots: (day?.slots ?? []).filter((slot) => slot.time < "12:00") },
+    { label: t.afternoon, slots: (day?.slots ?? []).filter((slot) => slot.time >= "12:00" && slot.time < "17:00") },
+    { label: t.evening, slots: (day?.slots ?? []).filter((slot) => slot.time >= "17:00") },
+  ].filter((group) => group.slots.length);
   const bookingOn = screen === "stops" || screen === "services" || screen === "time" || screen === "details" || screen === "done";
   const error = errorCode ? t.errors[errorCode] || t.errors.request_failed : "";
   const whenLabel = dateKey && time ? `${dayLabel(parseKey(dateKey), locale)} · ${formatSlot(time, locale)}` : "";
@@ -359,7 +370,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const dueReminderCount = reminders.filter((item) => item.due).length;
 
   return (
-    <div className={dashboard ? "flex min-h-screen bg-[#f4f3fb] text-black" : "flex min-h-screen w-full flex-col bg-white text-black"}>
+    <div className={dashboard ? "flex min-h-screen bg-[#f4f3fb] text-black" : "flex min-h-screen w-full flex-col bg-[#f8f7fd] text-black"}>
       {dashboard && spec ? (
         <aside className="no-print sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-e border-black/10 bg-white lg:flex">
           <a href="/" className="border-b border-black/10 px-5 py-4 text-xl"><Logo /></a>
@@ -459,7 +470,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
           <div className="flex min-w-0 items-center gap-3">
             <a href="/" className="text-xl sm:text-2xl"><Logo /></a>
             {spec ? (
-              <div className="min-w-0 border-s border-black/10 ps-3">
+              <div className="hidden min-w-0 border-s border-black/10 ps-3 sm:block">
                 <p className="truncate text-sm font-bold">{spec.clinic.name}</p>
                 <p className="truncate text-xs text-black/55">
                   {spec.label} · {(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => doctor.name).join(" · ") || spec.clinic.doctor}
@@ -469,10 +480,10 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
               <a href="/clinics" className="hidden text-sm font-bold text-black/70 sm:inline">{t.specialtiesNav}</a>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {spec ? (
-              <nav className="flex flex-wrap gap-2">
-                <NavButton active={bookingOn} onClick={() => go(spec.kind === "field" ? "stops" : "services")}>{t.booking}</NavButton>
+              <nav className="flex gap-2">
+                <NavButton active={bookingOn} className="hidden sm:inline-flex" onClick={() => go(spec.kind === "field" ? "stops" : "services")}>{t.booking}</NavButton>
                 <NavButton active={screen === "staff"} onClick={() => void showStaff().catch(report)}>{t.schedule}</NavButton>
                 {clinicId ? null : (
                   <NavButton
@@ -493,11 +504,24 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
           </div>
         </div>
         {step ? (
-          <div className="mx-auto flex w-full max-w-6xl gap-2 px-4 pb-3 sm:px-6">
-            {Array.from({ length: stepCount }, (_, index) => index + 1).map((item) => (
-              <div key={item} className={`h-1 flex-1 ${item <= step ? "bg-brand" : "bg-black/10"}`} />
-            ))}
-          </div>
+          <ol className="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 pb-3 sm:px-6">
+            {stepLabels.map((label, index) => {
+              const number = index + 1;
+              const finished = number < step || screen === "done";
+              const current = number === step && screen !== "done";
+              return (
+                <li key={label} className="flex min-w-0 flex-1 items-center gap-2">
+                  <span
+                    className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors duration-300 ${finished ? "bg-brand text-white" : current ? "bg-brand/10 text-brand ring-2 ring-brand" : "bg-black/5 text-black/40"}`}
+                  >
+                    {finished ? <Check className="size-3.5" strokeWidth={3} /> : <span className="font-latin">{number}</span>}
+                  </span>
+                  <span className={`truncate text-xs font-semibold sm:text-sm ${current || finished ? "text-black" : "text-black/40"}`}>{label}</span>
+                  {number < stepCount ? <span className={`hidden h-0.5 flex-1 rounded-full sm:block ${finished ? "bg-brand" : "bg-black/10"}`} /> : null}
+                </li>
+              );
+            })}
+          </ol>
         ) : null}
       </header>
       )}
@@ -598,15 +622,26 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   <button
                     key={item.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setServiceId(item.id)}
-                    className={tile(selected, "p-5 text-start")}
+                    className={tile(selected, "group relative flex flex-col p-5 text-start")}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-lg font-bold">{item.name}</span>
-                      <span className="shrink-0 rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">{item.price}</span>
+                    <div className="flex items-start gap-3">
+                      <span className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors ${selected ? "bg-brand text-white" : "bg-brand/10 text-brand"}`}>
+                        {selected ? <Check className="size-5" strokeWidth={2.5} /> : <Stethoscope className="size-5" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-lg font-bold leading-7">{item.name}</span>
+                        <p className="mt-1 text-sm leading-6 text-black/60">{item.detail}</p>
+                      </div>
                     </div>
-                    <p className="mt-3 leading-7 text-sm text-black/70">{item.detail}</p>
-                    <p className="mt-4 text-sm font-bold text-brand">{t.minutes(item.minutes)}</p>
+                    <div className="mt-5 flex items-center justify-between gap-3 border-t border-black/5 pt-4">
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-black/60">
+                        <Clock className="size-4" />
+                        {t.minutes(item.minutes)}
+                      </span>
+                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${selected ? "bg-brand text-white" : "bg-brand/10 text-brand"}`}>{item.price}</span>
+                    </div>
                   </button>
                 );
               })}
@@ -618,124 +653,193 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
           <section>
             <Heading title={t.dayAndTime} hint={selectedStop ? t.fieldTimeHint(selectedStop.place) : t.closedHint(weekdayByIndex(spec.closedWeekday, locale))} />
             {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
-            {spec.kind === "field" ? null : <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              {upcomingDays().map((date) => {
-                const key = keyOf(date);
-                const isClosed = closed(date);
-                const selected = key === dateKey;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    disabled={isClosed}
-                    onClick={() => {
-                      setTime(null);
-                      void loadDay(key).catch(report);
-                    }}
-                    className={tile(selected, "px-3 py-4 text-center")}
-                  >
-                    <strong className="block text-2xl">{date.getDate()}</strong>
-                    <span className="mt-1 block text-sm text-black/70">{isClosed ? t.off : weekdayName(date, locale)}</span>
-                  </button>
-                );
-              })}
-            </div>}
-            <div className="mb-4 mt-6 flex flex-wrap gap-2">
-              {(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => (
-                <button key={doctor.id} type="button" onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }} className={chip(doctor.id === doctorId)}>
-                  {doctor.name}
-                </button>
-              ))}
+            {visibleDoctors.length > 1 ? (
+              <div className="mb-6">
+                <p className="mb-3 text-sm font-bold text-black/60">{t.doctor}</p>
+                <div className="flex flex-wrap gap-2">
+                  {visibleDoctors.map((doctor) => {
+                    const selected = doctor.id === doctorId;
+                    return (
+                      <button
+                        key={doctor.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => { setDoctorId(doctor.id); setTime(null); setWaitMode(false); }}
+                        className={`flex items-center gap-2.5 rounded-2xl border py-2 ps-2 pe-4 text-sm font-semibold transition-all duration-200 ${selected ? "border-brand bg-brand/10 text-black ring-2 ring-brand/20" : "border-black/10 bg-white text-black/70 hover:border-brand/40"}`}
+                      >
+                        <span className={`grid size-8 place-items-center rounded-full text-xs font-bold ${selected ? "bg-brand text-white" : "bg-black/5 text-black/60"}`}>
+                          {initialOf(doctor.name)}
+                        </span>
+                        {doctor.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+            {spec.kind === "field" ? null : (
+              <div className="-mx-4 mb-8 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-6 sm:overflow-visible sm:px-0">
+                {upcomingDays().map((date) => {
+                  const key = keyOf(date);
+                  const isClosed = closed(date);
+                  const selected = key === dateKey;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={isClosed}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setTime(null);
+                        void loadDay(key).catch(report);
+                      }}
+                      className={`min-w-20 shrink-0 snap-start rounded-2xl border px-3 py-3 text-center transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${selected ? "border-brand bg-brand text-white shadow-md shadow-brand/25" : "border-black/10 bg-white hover:-translate-y-0.5 hover:border-brand/40"}`}
+                    >
+                      <span className={`block text-xs font-semibold ${selected ? "text-white/80" : "text-black/50"}`}>{isClosed ? t.off : weekdayName(date, locale)}</span>
+                      <strong className="font-latin mt-1 block text-2xl leading-none">{date.getDate()}</strong>
+                      <span className={`mt-1 block text-xs ${selected ? "text-white/80" : "text-black/50"}`}>{monthName(date, locale)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold">{t.appointments}</h2>
+              {day?.slots.length ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{t.slotsOpen(openSlots)}</span> : null}
             </div>
-            <h2 className="mb-4 text-lg font-bold">{t.appointments}</h2>
-            <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
-              {(day?.slots ?? []).map((slot) => {
-                const selected = time === slot.time;
-                return (
-                  <button
-                    key={slot.time}
-                    type="button"
-                    disabled={slot.blocked}
-                    onClick={() => { setWaitMode(Boolean(slot.taken)); setTime(slot.time); }}
-                    className={tile(selected, "px-3 py-4 text-center font-bold")}
-                  >
-                    <span className="block">{formatSlot(slot.time, locale)}</span>
-                    <small className="mt-1 block text-xs font-bold text-black/60">
-                      {slot.blocked ? t.blocked : slot.taken ? t.waitlist : selected && waitMode ? t.waitlist : selected ? t.selected : t.free}
-                    </small>
-                  </button>
-                );
-              })}
-            </div>
+            {slotGroups.length ? (
+              <div className="grid gap-6">
+                {slotGroups.map((group) => (
+                  <div key={group.label}>
+                    <p className="mb-3 flex items-center gap-2 text-sm font-bold text-black/50">
+                      {group.label === t.evening ? <Moon className="size-4" /> : <Sun className="size-4" />}
+                      {group.label}
+                    </p>
+                    <div className="grid w-full grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+                      {group.slots.map((slot) => {
+                        const selected = time === slot.time;
+                        return (
+                          <button
+                            key={slot.time}
+                            type="button"
+                            disabled={slot.blocked}
+                            aria-pressed={selected}
+                            onClick={() => { setWaitMode(Boolean(slot.taken)); setTime(slot.time); }}
+                            className={`rounded-xl border px-2 py-3 text-center transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-35 ${selected ? "border-brand bg-brand text-white shadow-md shadow-brand/25" : slot.taken ? "border-dashed border-black/15 bg-black/[0.02] text-black/50 hover:border-brand/40" : "border-black/10 bg-white hover:-translate-y-0.5 hover:border-brand/50 hover:text-brand"}`}
+                          >
+                            <span className="block text-sm font-bold">{formatSlot(slot.time, locale)}</span>
+                            {slot.blocked || slot.taken ? (
+                              <small className={`mt-0.5 block text-[11px] font-semibold ${selected ? "text-white/80" : "text-black/45"}`}>
+                                {slot.blocked ? t.blocked : t.waitlist}
+                              </small>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-black/15 px-4 py-10 text-center text-sm text-black/50">{t.noSlots}</p>
+            )}
           </section>
         ) : null}
 
         {screen === "details" && spec && service && dateKey && time ? (
-          <section className="grid w-full gap-6 lg:grid-cols-2">
-            <div>
+          <section className="grid w-full items-start gap-6 lg:grid-cols-[1fr_380px]">
+            <div className="rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
               <Heading title={waitMode ? t.waitlist : t.patientDetails} hint={waitMode ? t.joinWait : undefined} />
-              {service && (service.sessions || 0) > 1 && !waitMode ? (
-                <label className="mb-4 flex items-center gap-2 text-sm font-bold">
-                  <input type="checkbox" checked={repeatSeries} onChange={(event) => setRepeatSeries(event.target.checked)} />
-                  {t.repeatSessions}
-                </label>
-              ) : null}
-              {error ? <p className="mb-4 font-bold text-brand">{error}</p> : null}
-              <label className="mb-4 block text-sm font-bold">
+              {error ? <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</p> : null}
+              <label className="mb-5 block text-sm font-bold">
                 {t.name}
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoComplete="name"
-                  placeholder={t.namePlaceholder}
-                  className="mt-2 w-full border border-black/15 bg-white px-4 py-3 text-base outline-none focus:border-brand"
-                />
+                <span className="relative mt-2 block">
+                  <UserRound className="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-black/35" />
+                  <input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    autoComplete="name"
+                    placeholder={t.namePlaceholder}
+                    className="h-13 w-full rounded-xl border border-black/15 bg-white ps-12 pe-4 text-base font-normal outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10"
+                  />
+                </span>
               </label>
               <label className="block text-sm font-bold">
                 {t.phone}
-                <input
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  inputMode="tel"
-                  autoComplete="tel"
-                  dir="ltr"
-                  lang="en"
-                  placeholder={t.phonePlaceholder}
-                  className="font-latin mt-2 w-full border border-black/15 bg-white px-4 py-3 text-left text-base tracking-wide outline-none focus:border-brand"
-                />
-                <span className="mt-2 block text-sm font-normal text-black/60">{t.phoneHint}</span>
+                <span className="relative mt-2 block">
+                  <Phone className="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-black/35" />
+                  <input
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    inputMode="tel"
+                    autoComplete="tel"
+                    dir="ltr"
+                    lang="en"
+                    placeholder={t.phonePlaceholder}
+                    className="font-latin h-13 w-full rounded-xl border border-black/15 bg-white ps-12 pe-4 text-left text-base font-normal tracking-wide outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10"
+                  />
+                </span>
+                <span className="mt-2 block text-sm font-normal text-black/55">{t.phoneHint}</span>
                 {localPhone && localPhone !== phone.trim() ? (
                   <span dir="ltr" lang="en" className="font-latin mt-1 block text-left text-sm font-bold text-brand">
                     {t.phoneAs(localPhone)}
                   </span>
                 ) : null}
               </label>
+              {service && (service.sessions || 0) > 1 && !waitMode ? (
+                <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-xl border border-black/10 bg-brand/5 px-4 py-3 text-sm font-bold">
+                  <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={repeatSeries} onChange={(event) => setRepeatSeries(event.target.checked)} />
+                  {t.repeatSessions}
+                </label>
+              ) : null}
             </div>
-            <Summary labels={t} service={service.name} when={whenLabel} />
+            <Summary
+              labels={t}
+              clinic={spec.clinic.name}
+              doctor={doctorName}
+              service={service.name}
+              price={service.price}
+              when={whenLabel}
+            />
           </section>
         ) : null}
 
         {screen === "done" && spec && service && dateKey && time ? (
-          <section className="grid w-full gap-6 lg:grid-cols-2">
-            <div>
-              <div className="mb-4 grid h-14 w-14 place-items-center bg-brand text-2xl font-bold text-white">✓</div>
-              <Heading title={t.booked} hint={seriesCount > 1 ? t.seriesBooked(seriesCount) : t.bookedHint} />
-              <Summary labels={t} patient={name.trim()} service={service.name} when={whenLabel} />
-            </div>
-            <div className="border border-brand bg-brand/10 p-5 leading-8 whitespace-pre-wrap">
-              <span className="mb-2 block text-sm font-bold text-brand">{t.whatsapp} · {spec.clinic.name}</span>
-              {reminder}
+          <section className="grid w-full items-start gap-6 lg:grid-cols-[1fr_380px]">
+            <div className="rounded-3xl border border-emerald-200 bg-gradient-to-b from-emerald-50 to-white p-6 text-center sm:p-10">
+              <div className="mx-auto mb-5 grid size-16 place-items-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
+                <Check className="size-8" strokeWidth={3} />
+              </div>
+              <h2 className="text-2xl font-bold">{t.booked}</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-black/60">{seriesCount > 1 ? t.seriesBooked(seriesCount) : t.bookedHint}</p>
+              <div className="mx-auto mt-6 max-w-md rounded-2xl border border-black/10 bg-white p-5 text-start leading-8 whitespace-pre-wrap">
+                <span className="mb-2 flex items-center gap-2 text-sm font-bold text-emerald-700">
+                  <MessageCircle className="size-4" />
+                  {t.whatsapp}
+                </span>
+                <span className="text-sm text-black/75">{reminder}</span>
+              </div>
               {bookingId ? (
                 <a
                   href={whatsAppLink(phone, `${reminder}\n${window.location.origin}/reply?clinic=${spec.id}&booking=${bookingId}`)}
                   target="_blank"
                   rel="noreferrer"
-                  className={btn("primary", "md", "mt-4")}
+                  className={btn("primary", "lg", "mt-6 bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700 hover:shadow-emerald-600/30")}
                 >
+                  <MessageCircle className="size-5" />
                   {t.openWhatsApp}
                 </a>
               ) : null}
             </div>
+            <Summary
+              labels={t}
+              patient={name.trim()}
+              clinic={spec.clinic.name}
+              doctor={doctorName}
+              service={service.name}
+              price={service.price}
+              when={whenLabel}
+            />
           </section>
         ) : null}
 
@@ -1251,6 +1355,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
             field={spec?.kind === "field"}
             waitMode={waitMode}
             labels={t}
+            summary={service ? [service.name, screen !== "services" && time ? whenLabel : service.price].filter(Boolean).join(" · ") : ""}
         onNext={() => void showTime().catch(report)}
         onBack={() => go(screen === "details" ? "time" : "services")}
         onStops={() => go("stops")}
@@ -1291,26 +1396,25 @@ function ClinicProfile({
   areaLabel: string;
 }) {
   return (
-    <section className="mb-8 overflow-hidden border border-black/10 bg-white">
-      <div className="grid lg:grid-cols-[minmax(240px,340px)_1fr]">
-        <div className="relative min-h-52 lg:min-h-full">
-          <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        </div>
-        <div className="flex flex-col justify-center bg-[#f6f4ff] p-6 sm:p-8">
-          <p className="text-sm font-bold text-brand">{spec.label}</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight">{spec.clinic.name}</h1>
-          <p className="mt-3 max-w-xl leading-7 text-black/70">{spec.blurb}</p>
-          <dl className="mt-6 grid gap-3 sm:grid-cols-2">
-            <div className="border border-black/10 bg-white px-4 py-3">
-              <dt className="text-xs font-bold text-black/45">{doctorLabel}</dt>
-              <dd className="mt-1 font-bold">{(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => doctor.name).join(" · ") || spec.clinic.doctor}</dd>
-            </div>
-            <div className="border border-black/10 bg-white px-4 py-3">
-              <dt className="text-xs font-bold text-black/45">{areaLabel}</dt>
-              <dd className="mt-1 font-bold">{place || area}</dd>
-            </div>
-          </dl>
-        </div>
+    <section className="relative mb-8 overflow-hidden rounded-3xl bg-black text-white">
+      <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+      <div className="relative flex min-h-56 flex-col justify-end p-6 sm:min-h-64 sm:p-8">
+        <span className="w-fit rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">{spec.label}</span>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{spec.clinic.name}</h1>
+        <p className="mt-2 max-w-xl leading-7 text-white/80">{spec.blurb}</p>
+        <dl className="mt-5 flex flex-wrap gap-2">
+          <div className="flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-sm backdrop-blur">
+            <Stethoscope className="size-4 text-white/70" />
+            <dt className="sr-only">{doctorLabel}</dt>
+            <dd className="font-semibold">{(spec.doctors ?? []).filter((doctor) => doctor.visible !== false).map((doctor) => doctor.name).join(" · ") || spec.clinic.doctor}</dd>
+          </div>
+          <div className="flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-sm backdrop-blur">
+            <MapPin className="size-4 text-white/70" />
+            <dt className="sr-only">{areaLabel}</dt>
+            <dd className="font-semibold">{place || area}</dd>
+          </div>
+        </dl>
       </div>
     </section>
   );
@@ -1325,12 +1429,12 @@ function Heading({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-function NavButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
+function NavButton({ active, onClick, children, className }: { active: boolean; onClick: () => void; children: string; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={btn(active ? "primary" : "outline", "md")}
+      className={btn(active ? "primary" : "outline", "md", cn("h-9 px-3 sm:h-10 sm:px-4", className))}
     >
       {children}
     </button>
@@ -1359,23 +1463,61 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Summary({ labels, patient, service, when }: { labels: { patient: string; serviceLabel: string; when: string }; patient?: string; service: string; when: string }) {
+function Summary({
+  labels,
+  patient,
+  clinic,
+  doctor,
+  service,
+  price,
+  when,
+}: {
+  labels: { patient: string; serviceLabel: string; when: string; doctor: string; priceLabel: string; summaryTitle: string };
+  patient?: string;
+  clinic: string;
+  doctor: string;
+  service: string;
+  price: string;
+  when: string;
+}) {
   return (
-    <div className="h-fit border border-black/15">
-      {patient ? <Row label={labels.patient} value={patient} /> : null}
-      <Row label={labels.serviceLabel} value={service} />
-      <Row label={labels.when} value={when} />
+    <aside className="h-fit overflow-hidden rounded-3xl border border-black/10 bg-white lg:sticky lg:top-36">
+      <div className="bg-gradient-to-br from-brand to-brand-dark px-5 py-4 text-white">
+        <p className="text-xs font-semibold text-white/75">{labels.summaryTitle}</p>
+        <p className="mt-1 text-lg font-bold">{clinic}</p>
+      </div>
+      <div className="grid gap-1 p-2">
+        {patient ? <Row icon={<UserRound />} label={labels.patient} value={patient} /> : null}
+        {doctor ? <Row icon={<Stethoscope />} label={labels.doctor} value={doctor} /> : null}
+        <Row icon={<ClipboardList />} label={labels.serviceLabel} value={service} />
+        <Row icon={<CalendarDays />} label={labels.when} value={when} />
+      </div>
+      <div className="flex items-center justify-between gap-4 border-t border-dashed border-black/15 px-5 py-4">
+        <span className="text-sm font-semibold text-black/60">{labels.priceLabel}</span>
+        <b className="text-lg text-brand">{price}</b>
+      </div>
+    </aside>
+  );
+}
+
+function Row({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-3 py-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand [&_svg]:size-4">{icon}</span>
+      <div className="min-w-0">
+        <p className="text-xs text-black/50">{label}</p>
+        <p className="truncate font-bold">{value}</p>
+      </div>
     </div>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-black/10 px-4 py-3 last:border-b-0">
-      <span className="text-black/70">{label}</span>
-      <b>{value}</b>
-    </div>
-  );
+function initialOf(name: string) {
+  return name.replace(/^(د\.|Dr\.)\s*/i, "").trim().charAt(0) || "?";
+}
+
+function monthName(date: Date, locale: "ar" | "en") {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { month: "short" }).format(date);
 }
 
 function ActionBar({
@@ -1386,6 +1528,7 @@ function ActionBar({
   field,
   waitMode,
   labels,
+  summary,
   onNext,
   onBack,
   onStops,
@@ -1412,6 +1555,7 @@ function ActionBar({
     copied: string;
     copyReminder: string;
   };
+  summary: string;
   onNext: () => void;
   onBack: () => void;
   onStops: () => void;
@@ -1426,7 +1570,7 @@ function ActionBar({
 
   if (screen === "services") {
     return (
-      <Bar>
+      <Bar summary={summary}>
         {field ? <Ghost onClick={onStops}>{labels.back}</Ghost> : null}
         <Primary onClick={onNext}>{labels.continueTime}</Primary>
       </Bar>
@@ -1435,7 +1579,7 @@ function ActionBar({
 
   if (screen === "time") {
     return (
-      <Bar>
+      <Bar summary={summary}>
         <Ghost onClick={onBack}>{labels.back}</Ghost>
         <Primary disabled={!time} onClick={onDetails}>{labels.continue}</Primary>
       </Bar>
@@ -1444,7 +1588,7 @@ function ActionBar({
 
   if (screen === "details") {
     return (
-      <Bar>
+      <Bar summary={summary}>
         <Ghost onClick={onBack}>{labels.back}</Ghost>
         <Primary disabled={saving} onClick={onConfirm}>{saving ? labels.saving : waitMode ? labels.joinWait : labels.confirm}</Primary>
       </Bar>
@@ -1459,10 +1603,13 @@ function ActionBar({
   );
 }
 
-function Bar({ children }: { children: ReactNode }) {
+function Bar({ children, summary }: { children: ReactNode; summary?: string }) {
   return (
-    <div className="no-print sticky bottom-0 w-full border-t border-black/10 bg-white px-6 py-4 lg:px-10">
-      <div className="flex w-full flex-wrap gap-3">{children}</div>
+    <div className="no-print sticky bottom-0 w-full border-t border-black/10 bg-white/90 py-3 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.12)] backdrop-blur">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+        {summary ? <p className="hidden min-w-0 truncate text-sm font-semibold text-black/60 sm:block">{summary}</p> : <span />}
+        <div className="flex flex-1 gap-3 sm:flex-none [&>button]:flex-1 sm:[&>button]:flex-none">{children}</div>
+      </div>
     </div>
   );
 }

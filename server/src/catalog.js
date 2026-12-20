@@ -973,6 +973,72 @@ export function clinicBoard(spec, dateKey, lang = "ar") {
   };
 }
 
+function bookingsOn(spec, dateKey) {
+  const stored = listedBookings(spec, dateKey);
+  if (settingsFor(spec.id).showSeeds === false) return stored;
+  const lead = doctorsOf(spec)[0].id;
+  const ids = new Set(stored.map((item) => item.id));
+  const taken = new Set(stored.filter((item) => item.status !== "cancelled").map((item) => `${item.doctorId || lead}|${item.time}`));
+  return [...seedFor(spec, dateKey).filter((item) => !ids.has(item.id) && !taken.has(`${item.doctorId}|${item.time}`)), ...stored];
+}
+
+function shiftKey(dateKey, days) {
+  const date = parseKey(dateKey);
+  date.setDate(date.getDate() + days);
+  return dateKeyOf(date);
+}
+
+export function clinicStats(spec, dateKey, lang = "ar") {
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : dateKeyOf(new Date());
+  const keys = weekKeys(today);
+  const byDay = keys.map((key) => ({ key, list: bookingsOn(spec, key) }));
+  const week = byDay.flatMap((item) => item.list);
+  const lastWeek = weekKeys(shiftKey(keys[0], -1)).flatMap((key) => bookingsOn(spec, key));
+  const active = (list) => list.filter((item) => item.status !== "cancelled");
+  const withStatus = (list, status) => list.filter((item) => item.status === status).length;
+  const todayList = active(bookingsOn(spec, today));
+  const arrived = withStatus(week, "arrived");
+  const missed = withStatus(week, "missed");
+  const lead = doctorsOf(spec)[0].id;
+  const tally = (pick) => active(week).reduce((counts, item) => {
+    const id = pick(item);
+    counts[id] = (counts[id] || 0) + 1;
+    return counts;
+  }, {});
+  const serviceCounts = tally((item) => item.serviceId);
+  const doctorCounts = tally((item) => item.doctorId || lead);
+  return {
+    date: today,
+    today: {
+      booked: todayList.length,
+      arrived: withStatus(todayList, "arrived"),
+      missed: withStatus(todayList, "missed"),
+      pending: todayList.filter((item) => item.status !== "arrived" && item.status !== "missed").length,
+    },
+    week: {
+      from: keys[0],
+      to: keys[6],
+      booked: active(week).length,
+      previous: active(lastWeek).length,
+      arrived,
+      missed,
+      cancelled: withStatus(week, "cancelled"),
+      attendance: arrived + missed ? Math.round((arrived * 100) / (arrived + missed)) : null,
+    },
+    days: byDay.map(({ key, list }) => ({
+      date: key,
+      booked: active(list).length,
+      arrived: withStatus(list, "arrived"),
+    })),
+    services: spec.services
+      .map((service) => ({ id: service.id, name: text(service.name, lang), count: serviceCounts[service.id] || 0 }))
+      .sort((a, b) => b.count - a.count),
+    doctors: doctorsOf(spec)
+      .map((doctor) => ({ id: doctor.id, name: text(doctor.name, lang), count: doctorCounts[doctor.id] || 0 }))
+      .sort((a, b) => b.count - a.count),
+  };
+}
+
 export function followUpText(spec, booking, lang = "ar") {
   const clinic = text(spec.clinic.name, lang);
   if (lang === "en") {

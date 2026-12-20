@@ -102,6 +102,15 @@ export type ClinicBoard = {
   };
 };
 
+export type ClinicStats = {
+  date: string;
+  today: { booked: number; arrived: number; missed: number; pending: number };
+  week: { from: string; to: string; booked: number; previous: number; arrived: number; missed: number; cancelled: number; attendance: number | null };
+  days: { date: string; booked: number; arrived: number }[];
+  services: { id: string; name: string; count: number }[];
+  doctors: { id: string; name: string; count: number }[];
+};
+
 export type ReplyBooking = {
   id: string;
   name: string;
