@@ -9,7 +9,7 @@ export const specialties = [
     label: L("جلدية", "Dermatology"),
     blurb: L("كشف، ليزر، تقشير، ومتابعة البشرة", "Consultation, laser, peel, and skin follow-up"),
     clinic: {
-      name: L("عيادة نور للجلدية", "Nour Dermatology Clinic"),
+      name: L("كلينوفا للجلدية", "Clinova Dermatology"),
       doctor: L("د. منى الشريف", "Dr. Mona El-Sherif"),
       area: L("المعادي", "Maadi"),
     },
@@ -38,7 +38,7 @@ export const specialties = [
     label: L("أسنان", "Dental"),
     blurb: L("كشف، تنظيف، حشو، وخلع", "Checkup, cleaning, filling, and extraction"),
     clinic: {
-      name: L("عيادة رُقي للأسنان", "Ruqay Dental Clinic"),
+      name: L("كلينوفا للأسنان", "Clinova Dental"),
       doctor: L("د. كريم عادل", "Dr. Karim Adel"),
       area: L("مدينة نصر", "Nasr City"),
     },
@@ -67,7 +67,7 @@ export const specialties = [
     label: L("علاج طبيعي", "Physiotherapy"),
     blurb: L("تقييم، جلسات ظهر وركبة، وتأهيل", "Assessment, back and knee sessions, and rehab"),
     clinic: {
-      name: L("مركز شفاء للعلاج الطبيعي", "Shefaa Physiotherapy Center"),
+      name: L("كلينوفا للعلاج الطبيعي", "Clinova Physiotherapy"),
       doctor: L("د. ليلى منصور", "Dr. Laila Mansour"),
       area: L("الزمالك", "Zamalek"),
     },
