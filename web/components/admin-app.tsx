@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  Building2,
   CalendarDays,
   ChartColumn,
   Clock,
@@ -27,6 +28,7 @@ import { ApiError, api, getAuth, signIn, signOut, withLang, type Role, type Staf
 import { DoctorApp } from "@/components/doctor-app";
 import { UsersPanel } from "@/components/admin-users";
 import { StatsPanel } from "@/components/admin-stats";
+import { ClinicInfoPanel, NewClinicPanel } from "@/components/admin-clinics";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import type { AdminStop, Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
@@ -67,7 +69,9 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 export function AdminApp() {
   const { locale, setLocale, t, ready } = useLocale();
-  const [clinics, setClinics] = useState<SpecialtyListItem[]>([]);
+  const [clinics, setClinics] = useState<SpecialtyListItem[] | null>(null);
+  const [clinicsVersion, setClinicsVersion] = useState(0);
+  const [creating, setCreating] = useState(false);
   const [clinicId, setClinicId] = useState("");
   const [user, setUser] = useState<StaffUser | null>(null);
   const [checked, setChecked] = useState(false);
@@ -122,7 +126,7 @@ export function AdminApp() {
         setClinicId((current) => (items.some((item) => item.id === current) ? current : items[0]?.id || ""));
       })
       .catch(() => setOffline(true));
-  }, [locale, ready, user]);
+  }, [locale, ready, user, clinicsVersion]);
 
   useEffect(() => {
     if (!ready || !user || user.role === "doctor" || !clinicId || !dateKey) return;
@@ -179,7 +183,8 @@ export function AdminApp() {
     await signOut();
     setUser(null);
     setUnlocked(false);
-    setClinics([]);
+    setClinics(null);
+    setCreating(false);
     setSpec(null);
     setBoard(null);
     setDay(null);
@@ -195,6 +200,23 @@ export function AdminApp() {
     setEditing(null);
     setClinicId(next);
     window.history.replaceState(null, "", `/admin?clinic=${next}`);
+  }
+
+  function clinicCreated(next: string) {
+    setCreating(false);
+    setClinicsVersion((current) => current + 1);
+    switchClinic(next);
+  }
+
+  function clinicDeleted() {
+    setUnlocked(false);
+    setSpec(null);
+    setBoard(null);
+    setDay(null);
+    setEditing(null);
+    setClinicId("");
+    setClinicsVersion((current) => current + 1);
+    window.history.replaceState(null, "", "/admin");
   }
 
   async function saveCatalog() {
@@ -405,6 +427,8 @@ export function AdminApp() {
               </form>
             </CardContent>
           </Card>
+        ) : user.role === "owner" && clinics?.length === 0 ? (
+          <NewClinicPanel onCreated={clinicCreated} onClose={() => undefined} onError={fail} />
         ) : !unlocked || !spec || !board ? (
           <div className="grid gap-3">
             <Skeleton className="h-16 w-full" />
@@ -425,18 +449,28 @@ export function AdminApp() {
                 </div>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.adminHint}</p>
               </div>
-              {user.role === "owner" && clinics.length > 1 ? (
-                <div className="w-56">
-                  <Field label={t.switchClinic}>
-                    <OptionSelect
-                      value={clinicId}
-                      onChange={switchClinic}
-                      options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.label} · ${clinic.area}` }))}
-                    />
-                  </Field>
+              {user.role === "owner" ? (
+                <div className="flex items-end gap-2">
+                  {clinics && clinics.length > 1 ? (
+                    <div className="w-56">
+                      <Field label={t.switchClinic}>
+                        <OptionSelect
+                          value={clinicId}
+                          onChange={switchClinic}
+                          options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.label} · ${clinic.area}` }))}
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
+                  <Button variant={creating ? "secondary" : "outline"} className="h-10" onClick={() => setCreating((current) => !current)}>
+                    <Building2 />
+                    {t.newClinic}
+                  </Button>
                 </div>
               ) : null}
             </div>
+
+            {creating ? <NewClinicPanel onCreated={clinicCreated} onClose={() => setCreating(false)} onError={fail} /> : null}
 
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               <Stat icon={<Stethoscope className="size-5" />} label={t.statDoctors} value={doctors.filter((doctor) => doctor.visible !== false).length} />
@@ -452,6 +486,7 @@ export function AdminApp() {
             <Tabs defaultValue="overview" className="gap-4">
               <TabsList className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit">
                 <TabsTrigger value="overview" className="px-4"><ChartColumn />{t.overviewTab}</TabsTrigger>
+                <TabsTrigger value="clinic" className="px-4"><Building2 />{t.clinicTab}</TabsTrigger>
                 <TabsTrigger value="doctors" className="px-4"><Stethoscope />{t.doctorsTitle}</TabsTrigger>
                 <TabsTrigger value="services" className="px-4"><Tag />{t.servicesTab}</TabsTrigger>
                 <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
@@ -462,6 +497,19 @@ export function AdminApp() {
 
               <TabsContent value="overview">
                 <StatsPanel clinicId={spec.id} onError={fail} />
+              </TabsContent>
+
+              <TabsContent value="clinic">
+                <ClinicInfoPanel
+                  clinicId={spec.id}
+                  canDelete={user.role === "owner"}
+                  onSaved={() => {
+                    setClinicsVersion((current) => current + 1);
+                    void loadAdmin(spec.id, dateKey, doctorId).catch(fail);
+                  }}
+                  onDeleted={clinicDeleted}
+                  onError={fail}
+                />
               </TabsContent>
 
               <TabsContent value="doctors">

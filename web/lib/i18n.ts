@@ -190,6 +190,34 @@ export type Copy = {
   statSlots: string;
   statBooked: string;
   overviewTab: string;
+  clinicTab: string;
+  clinicInfoHint: string;
+  newClinic: string;
+  newClinicHint: string;
+  clinicLink: string;
+  clinicLinkHint: (id: string) => string;
+  specialtyAr: string;
+  specialtyEn: string;
+  clinicNameAr: string;
+  clinicNameEn: string;
+  blurbAr: string;
+  blurbEn: string;
+  firstDoctor: string;
+  managerPassword: string;
+  addService: string;
+  removeService: string;
+  serviceNameAr: string;
+  serviceNameEn: string;
+  durationMinutes: string;
+  sessionsCount: string;
+  priceAr: string;
+  priceEn: string;
+  createClinic: string;
+  clinicCreated: (username: string) => string;
+  deleteClinic: string;
+  deleteClinicHint: string;
+  confirmDeleteClinic: string;
+  clinicDeleted: string;
   statsToday: string;
   statsWeek: string;
   statsAttendance: string;
@@ -421,6 +449,34 @@ export const copy: Record<Locale, Copy> = {
     statSlots: "مواعيد ظاهرة",
     statBooked: "حجوزات اليوم",
     overviewTab: "نظرة عامة",
+    clinicTab: "بيانات العيادة",
+    clinicInfoHint: "الاسم والتخصص والمنطقة والخدمات اللي بتظهر للمرضى في صفحة الحجز.",
+    newClinic: "عيادة جديدة",
+    newClinicHint: "هتظهر للمرضى في صفحة العيادات على طول، وهيتعمل لها حساب مدير.",
+    clinicLink: "رابط العيادة (إنجليزي)",
+    clinicLinkHint: (id) => `صفحتها هتبقى /clinics/${id || "…"} وحساب المدير ${id || "…"}-manager`,
+    specialtyAr: "التخصص (عربي)",
+    specialtyEn: "التخصص (إنجليزي)",
+    clinicNameAr: "اسم العيادة (عربي)",
+    clinicNameEn: "اسم العيادة (إنجليزي)",
+    blurbAr: "وصف قصير (عربي)",
+    blurbEn: "وصف قصير (إنجليزي)",
+    firstDoctor: "أول دكتور",
+    managerPassword: "كلمة سر حساب المدير",
+    addService: "ضيف خدمة",
+    removeService: "شيل الخدمة",
+    serviceNameAr: "اسم الخدمة (عربي)",
+    serviceNameEn: "اسم الخدمة (إنجليزي)",
+    durationMinutes: "المدة (دقيقة)",
+    sessionsCount: "عدد الجلسات",
+    priceAr: "السعر (عربي)",
+    priceEn: "السعر (إنجليزي)",
+    createClinic: "اعمل العيادة",
+    clinicCreated: (username) => `العيادة اتعملت. حساب المدير: ${username}`,
+    deleteClinic: "امسح العيادة",
+    deleteClinicHint: "هيتمسح كل حاجة تبعها: الحجوزات والمرضى والحسابات. مينفعش ترجعيها تاني.",
+    confirmDeleteClinic: "متأكدة؟ دوسي تاني للمسح",
+    clinicDeleted: "العيادة اتمسحت",
     statsToday: "حجوزات النهارده",
     statsWeek: "حجوزات الأسبوع",
     statsAttendance: "نسبة الحضور",
@@ -482,6 +538,11 @@ export const copy: Record<Locale, Copy> = {
       bad_user: "اسم المستخدم من 3 لـ 32 حرف إنجليزي أو أرقام، والاسم مطلوب.",
       weak_password: "كلمة السر لازم تبقى 4 حروف على الأقل.",
       username_taken: "اسم المستخدم ده موجود قبل كده.",
+      bad_clinic_id: "الرابط من 2 لـ 30 حرف إنجليزي صغير أو أرقام أو -، ولازم يبدأ بحرف.",
+      clinic_exists: "فيه عيادة بالرابط ده قبل كده.",
+      bad_clinic: "اكتب التخصص واسم العيادة بالعربي على الأقل.",
+      bad_services: "كل خدمة محتاجة اسم ومدة من 5 لـ 240 دقيقة، ولازم خدمة واحدة على الأقل.",
+      bad_hours: "مواعيد الفتح والقفل مش مظبوطة.",
       missing_user: "الحساب مش موجود.",
       missing_doctor: "الحساب مش مربوط بدكتور.",
       request_failed: "السيرفر رفض الطلب.",
@@ -677,6 +738,34 @@ export const copy: Record<Locale, Copy> = {
     statSlots: "Visible slots",
     statBooked: "Booked this day",
     overviewTab: "Overview",
+    clinicTab: "Clinic info",
+    clinicInfoHint: "The name, specialty, area, and services patients see on the booking page.",
+    newClinic: "New clinic",
+    newClinicHint: "Patients see it on the clinics page right away, and it gets a manager account.",
+    clinicLink: "Clinic link (English)",
+    clinicLinkHint: (id) => `Its page will be /clinics/${id || "…"} and the manager account ${id || "…"}-manager`,
+    specialtyAr: "Specialty (Arabic)",
+    specialtyEn: "Specialty (English)",
+    clinicNameAr: "Clinic name (Arabic)",
+    clinicNameEn: "Clinic name (English)",
+    blurbAr: "Short description (Arabic)",
+    blurbEn: "Short description (English)",
+    firstDoctor: "First doctor",
+    managerPassword: "Manager account password",
+    addService: "Add service",
+    removeService: "Remove service",
+    serviceNameAr: "Service name (Arabic)",
+    serviceNameEn: "Service name (English)",
+    durationMinutes: "Duration (min)",
+    sessionsCount: "Sessions",
+    priceAr: "Price (Arabic)",
+    priceEn: "Price (English)",
+    createClinic: "Create clinic",
+    clinicCreated: (username) => `Clinic created. Manager account: ${username}`,
+    deleteClinic: "Delete clinic",
+    deleteClinicHint: "Everything that belongs to it is deleted: bookings, patients, and accounts. This cannot be undone.",
+    confirmDeleteClinic: "Sure? Click again to delete",
+    clinicDeleted: "Clinic deleted",
     statsToday: "Booked today",
     statsWeek: "Booked this week",
     statsAttendance: "Attendance rate",
@@ -738,6 +827,11 @@ export const copy: Record<Locale, Copy> = {
       bad_user: "Username must be 3 to 32 English letters or digits, and a name is required.",
       weak_password: "Password must be at least 4 characters.",
       username_taken: "That username is already taken.",
+      bad_clinic_id: "The link must be 2 to 30 lowercase English letters, digits, or dashes, starting with a letter.",
+      clinic_exists: "A clinic with that link already exists.",
+      bad_clinic: "Enter at least the Arabic specialty and clinic name.",
+      bad_services: "Each service needs a name and 5 to 240 minutes, and at least one service is required.",
+      bad_hours: "The opening and closing times are not valid.",
       missing_user: "Account not found.",
       missing_doctor: "This account is not linked to a doctor.",
       request_failed: "The server rejected the request.",

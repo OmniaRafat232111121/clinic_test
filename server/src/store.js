@@ -68,6 +68,11 @@ db.exec(`
     doctor_id TEXT NOT NULL DEFAULT '',
     password TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS clinics (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -341,6 +346,48 @@ export function saveClinic(specialtyId, bookings, blocks) {
 
 export function saveSpecialtyBookings(specialtyId, bookings) {
   savePart(specialtyId, { bookings });
+}
+
+export function clinicDefinitions() {
+  return db.prepare("SELECT data FROM clinics ORDER BY position, id").all().map((row) => parseJson(row.data, null)).filter(Boolean);
+}
+
+export function seedClinicDefinitions(list) {
+  if (meta("clinics_seeded") === "1") return;
+  db.exec("BEGIN");
+  try {
+    list.forEach((item, index) => {
+      db.prepare("INSERT OR IGNORE INTO clinics (id, position, data) VALUES (?, ?, ?)").run(item.id, index, JSON.stringify(item));
+    });
+    setMeta("clinics_seeded", "1");
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function saveClinicDefinition(definition) {
+  const position = db.prepare("SELECT position FROM clinics WHERE id = ?").get(definition.id)?.position
+    ?? (db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS next FROM clinics").get().next);
+  db.prepare("INSERT INTO clinics (id, position, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
+    .run(definition.id, position, JSON.stringify(definition));
+}
+
+export function deleteClinicEverywhere(clinicId) {
+  db.exec("BEGIN");
+  try {
+    for (const table of ["bookings", "blocks", "patients", "waitlist", "settings"]) {
+      db.prepare(`DELETE FROM ${table} WHERE clinic_id = ?`).run(clinicId);
+    }
+    db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE clinic_id = ?)").run(clinicId);
+    db.prepare("DELETE FROM users WHERE clinic_id = ?").run(clinicId);
+    db.prepare("DELETE FROM clinics WHERE id = ?").run(clinicId);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 const sessionDays = 7;

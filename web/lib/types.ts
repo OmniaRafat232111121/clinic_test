@@ -14,6 +14,32 @@ export type SpecialtyListItem = {
   blurb: string;
   area: string;
   serviceCount: number;
+  photo?: string;
+};
+
+export type ClinicServiceForm = {
+  id?: string;
+  nameAr: string;
+  nameEn: string;
+  detailAr: string;
+  detailEn: string;
+  minutes: number | string;
+  sessions: number | string;
+  priceAr: string;
+  priceEn: string;
+};
+
+export type ClinicForm = {
+  id: string;
+  labelAr: string;
+  labelEn: string;
+  nameAr: string;
+  nameEn: string;
+  areaAr: string;
+  areaEn: string;
+  blurbAr: string;
+  blurbEn: string;
+  services: ClinicServiceForm[];
 };
 
 export type Service = {

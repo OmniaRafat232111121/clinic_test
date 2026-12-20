@@ -1,8 +1,21 @@
-import { blocksFor, bookingsFor, patientsFor, saveClinic, savePart, saveSpecialtyBookings, settingsFor, waitlistFor } from "./store.js";
+import {
+  blocksFor,
+  bookingsFor,
+  clinicDefinitions,
+  deleteClinicEverywhere,
+  patientsFor,
+  saveClinic,
+  saveClinicDefinition,
+  savePart,
+  saveSpecialtyBookings,
+  seedClinicDefinitions,
+  settingsFor,
+  waitlistFor,
+} from "./store.js";
 
 const L = (ar, en) => ({ ar, en });
 
-export const specialties = [
+const demoClinics = [
   {
     id: "derma",
     deskCode: "1234",
@@ -89,7 +102,13 @@ export const specialties = [
       ["حسام إياد", "knee", "confirmed", "01010003003"],
     ],
   },
-];
+].map((clinic) => ({ ...clinic, kind: "fixed", photo: `/clinics/${clinic.id}.jpg` }));
+
+seedClinicDefinitions(demoClinics);
+
+function allClinics() {
+  return clinicDefinitions();
+}
 
 const phonePattern = /^01[0125]\d{8}$/;
 
@@ -111,7 +130,7 @@ function text(value, lang) {
 }
 
 export function findSpecialty(id) {
-  return specialties.find((item) => item.id === id) || null;
+  return allClinics().find((item) => item.id === id) || null;
 }
 
 function dateKeyOf(date) {
@@ -223,14 +242,138 @@ function sessionCount(spec, phone, serviceId, dateKey = "") {
   return stored.length + (seedOpen ? 1 : 0);
 }
 
+function photoOf(spec) {
+  return settingsFor(spec.id).photo || spec.photo || "";
+}
+
+const clinicIdPattern = /^[a-z][a-z0-9-]{1,29}$/;
+
+function clean(value, max = 120) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function pair(input, field, max = 120) {
+  const ar = clean(input?.[`${field}Ar`], max);
+  return L(ar, clean(input?.[`${field}En`], max) || ar);
+}
+
+export function clinicForm(spec) {
+  return {
+    id: spec.id,
+    labelAr: text(spec.label, "ar"),
+    labelEn: text(spec.label, "en"),
+    nameAr: text(spec.clinic.name, "ar"),
+    nameEn: text(spec.clinic.name, "en"),
+    areaAr: text(spec.clinic.area, "ar"),
+    areaEn: text(spec.clinic.area, "en"),
+    blurbAr: text(spec.blurb, "ar"),
+    blurbEn: text(spec.blurb, "en"),
+    services: spec.services.map((service) => {
+      const override = settingsFor(spec.id).prices?.[service.id];
+      return {
+        id: service.id,
+        nameAr: text(service.name, "ar"),
+        nameEn: text(service.name, "en"),
+        detailAr: text(service.detail, "ar") || "",
+        detailEn: text(service.detail, "en") || "",
+        minutes: service.minutes,
+        sessions: service.sessions || 0,
+        priceAr: override || text(service.price, "ar"),
+        priceEn: override || text(service.price, "en"),
+      };
+    }),
+  };
+}
+
+function profileFrom(input) {
+  const label = pair(input, "label", 40);
+  const name = pair(input, "name", 80);
+  if (!label.ar || !name.ar) return { code: "bad_clinic" };
+  const used = new Set();
+  const services = [];
+  for (const [index, raw] of (Array.isArray(input?.services) ? input.services : []).slice(0, 30).entries()) {
+    const serviceName = pair(raw, "name", 60);
+    if (!serviceName.ar) continue;
+    const minutes = Math.round(Number(raw.minutes));
+    if (!Number.isFinite(minutes) || minutes < 5 || minutes > 240) return { code: "bad_services" };
+    let id = clean(raw.id, 40).toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(id) || used.has(id)) id = `svc-${Date.now().toString(36)}-${index}`;
+    used.add(id);
+    const sessions = Math.round(Number(raw.sessions) || 0);
+    services.push({
+      id,
+      name: serviceName,
+      detail: pair(raw, "detail", 120),
+      minutes,
+      price: pair(raw, "price", 40),
+      ...(sessions > 1 ? { sessions: Math.min(sessions, 50) } : {}),
+    });
+  }
+  if (!services.length) return { code: "bad_services" };
+  return { label, name, area: pair(input, "area", 60), blurb: pair(input, "blurb", 160), services };
+}
+
+export function createClinic(input) {
+  const id = clean(input?.id, 30).toLowerCase();
+  if (!clinicIdPattern.test(id)) return { status: 400, code: "bad_clinic_id" };
+  if (findSpecialty(id)) return { status: 409, code: "clinic_exists" };
+  const profile = profileFrom(input);
+  if (profile.code) return { status: 400, code: profile.code };
+  const doctors = (Array.isArray(input?.doctors) ? input.doctors : [])
+    .map((raw) => pair(raw, "name", 60))
+    .filter((name) => name.ar)
+    .slice(0, 20)
+    .map((name, index) => ({ id: `${id}-doc-${index + 1}`, name }));
+  if (!doctors.length) return { status: 400, code: "bad_doctor" };
+  const slots = buildSlots(clean(input?.open, 5) || "10:00", clean(input?.close, 5) || "20:00", Number(input?.step) || 30);
+  if (!slots.length) return { status: 400, code: "bad_hours" };
+  const closedWeekday = Number(input?.closedWeekday);
+  const definition = {
+    id,
+    kind: "fixed",
+    deskCode: "",
+    label: profile.label,
+    blurb: profile.blurb,
+    clinic: { name: profile.name, doctor: doctors[0].name, area: profile.area },
+    doctors,
+    closedWeekday: Number.isInteger(closedWeekday) && closedWeekday >= 0 && closedWeekday <= 6 ? closedWeekday : 5,
+    slots,
+    services: profile.services,
+    seeds: [],
+    photo: clean(input?.photo, 500),
+  };
+  saveClinicDefinition(definition);
+  return { status: 200, spec: definition };
+}
+
+export function updateClinic(spec, input) {
+  const profile = profileFrom(input);
+  if (profile.code) return { status: 400, code: profile.code };
+  const definition = {
+    ...spec,
+    label: profile.label,
+    blurb: profile.blurb,
+    clinic: { ...spec.clinic, name: profile.name, area: profile.area },
+    services: profile.services,
+  };
+  saveClinicDefinition(definition);
+  savePart(spec.id, { settings: { ...settingsFor(spec.id), prices: {} } });
+  return { status: 200, spec: definition };
+}
+
+export function removeClinic(spec) {
+  deleteClinicEverywhere(spec.id);
+}
+
 export function publicList(lang = "ar") {
-  return specialties.map((item) => ({
+  return allClinics().map((item) => ({
     id: item.id,
     kind: item.kind || "fixed",
     label: text(item.label, lang),
     blurb: text(item.blurb, lang),
     area: text(item.clinic.area, lang),
     serviceCount: item.services.length,
+    photo: photoOf(item),
   }));
 }
 
@@ -247,7 +390,7 @@ export function publicSpecialty(spec, lang = "ar") {
     },
     closedWeekday: activeClosed(spec),
     slots: activeSlots(spec),
-    photo: settingsFor(spec.id).photo || "",
+    photo: photoOf(spec),
     doctors: doctorsOf(spec).map((doctor) => ({
       id: doctor.id,
       name: text(doctor.name, lang),
@@ -570,7 +713,7 @@ export function doctorDay(spec, doctorId, dateKey, lang = "ar") {
 }
 
 export function staffSeed() {
-  return specialties.flatMap((spec) => [
+  return allClinics().flatMap((spec) => [
     { username: `${spec.id}-manager`, name: text(spec.clinic.name, "ar"), role: "manager", clinicId: spec.id },
     ...doctorsOf(spec).map((doctor) => ({ username: doctor.id, name: text(doctor.name, "ar"), role: "doctor", clinicId: spec.id, doctorId: doctor.id })),
   ]);

@@ -573,7 +573,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
         {spec && screen !== "staff" ? (
           <ClinicProfile
             spec={spec}
-            photo={selectedStop ? clinicPhoto(selectedStop.id) : spec.photo || clinicPhoto(spec.id)}
+            photo={selectedStop ? clinicPhoto(selectedStop.id) : spec.photo || ""}
             place={selectedStop?.place}
             area={selectedStop?.area || spec.clinic.area}
             doctorLabel={t.doctor}
@@ -596,7 +596,13 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                     onClick={() => chooseSpecialty(item.id)}
                     className="w-full text-start transition hover:border-brand"
                   >
-                    <img src={clinicPhoto(item.id)} alt="" className="aspect-[16/9] w-full object-cover" />
+                    {item.photo ? (
+                      <img src={item.photo} alt="" className="aspect-[16/9] w-full object-cover" />
+                    ) : (
+                      <div className="flex aspect-[16/9] w-full items-center justify-center bg-gradient-to-br from-brand/20 to-brand/5 text-5xl font-bold text-brand">
+                        {item.label.charAt(0)}
+                      </div>
+                    )}
                     <div className="p-5">
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="text-xl font-bold">{item.label}</span>
@@ -1427,8 +1433,8 @@ function ClinicProfile({
   areaLabel: string;
 }) {
   return (
-    <section className="relative mb-8 overflow-hidden rounded-3xl bg-black text-white">
-      <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" />
+    <section className={cn("relative mb-8 overflow-hidden rounded-3xl text-white", photo ? "bg-black" : "bg-gradient-to-br from-brand to-black")}>
+      {photo ? <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
       <div className="relative flex min-h-56 flex-col justify-end p-6 sm:min-h-64 sm:p-8">
         <span className="w-fit rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">{spec.label}</span>

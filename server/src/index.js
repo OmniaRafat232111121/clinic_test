@@ -3,7 +3,11 @@ import {
   bookingDoctor,
   clinicBoard,
   clinicDoctors,
+  clinicForm,
   clinicStats,
+  createClinic,
+  removeClinic,
+  updateClinic,
   doctorDay,
   followUpText,
   joinWaitlist,
@@ -297,6 +301,48 @@ app.post("/api/specialties/:id/bookings/:bookingId/pay", staffRoute((req, res, s
   const result = setPay(spec, req.params.bookingId, req.body?.pay);
   res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
 }));
+
+app.post("/api/clinics", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ code: "login_required" });
+    return;
+  }
+  if (req.user.role !== "owner") {
+    res.status(403).json({ code: "forbidden" });
+    return;
+  }
+  const password = String(req.body?.managerPassword || "");
+  if (password.length < 4) {
+    res.status(400).json({ code: "weak_password" });
+    return;
+  }
+  const username = `${String(req.body?.id || "").trim().toLowerCase()}-manager`;
+  if (usernameTaken(username)) {
+    res.status(409).json({ code: "username_taken" });
+    return;
+  }
+  const result = createClinic(req.body || {});
+  if (result.status !== 200) {
+    res.status(result.status).json({ code: result.code });
+    return;
+  }
+  const manager = createUser({ username, name: result.spec.clinic.name.ar, role: "manager", clinicId: result.spec.id, password });
+  res.status(201).json({ clinic: publicSpecialty(result.spec, language(req.body?.lang)), manager });
+});
+
+app.get("/api/clinics/:id", staffRoute((_req, res, spec) => {
+  res.json(clinicForm(spec));
+}));
+
+app.post("/api/clinics/:id", staffRoute((req, res, spec) => {
+  const result = updateClinic(spec, req.body || {});
+  res.status(result.status).json(result.status === 200 ? clinicForm(result.spec) : { code: result.code });
+}));
+
+app.delete("/api/clinics/:id", staffRoute((_req, res, spec) => {
+  removeClinic(spec);
+  res.json({ ok: true });
+}, ["owner"]));
 
 app.get("/api/specialties/:id/users", staffRoute((_req, res, spec) => {
   res.json({ users: usersFor(spec.id), doctors: clinicDoctors(spec) });
