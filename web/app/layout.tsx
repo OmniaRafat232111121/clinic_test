@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { Cairo, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { LocaleProvider } from "@/components/locale";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
-const cairo = Cairo({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "600", "700"],
+const cairo = localFont({
+  src: "./fonts/Cairo.ttf",
+  weight: "400 700",
   variable: "--font-cairo",
   display: "swap",
 });
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
+const inter = localFont({
+  src: "./fonts/Inter.ttf",
+  weight: "400 700",
   variable: "--font-inter",
   display: "swap",
 });
