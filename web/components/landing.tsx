@@ -18,8 +18,30 @@ const page = {
     nav: [
       { href: "#specialties", label: "التخصصات" },
       { href: "#booking", label: "الحجز" },
-      { href: "#why", label: "ليه Clinova" },
+      { href: "#demo", label: "الديمو" },
+      { href: "#pricing", label: "الأسعار" },
       { href: "#faq", label: "أسئلة" },
+    ],
+    demoTitle: "شوفي النظام بصوت",
+    demoLead: "الفيديو أقل من دقيقة، وفيه صوت. بيشرح لينك المريض، جدول اليوم، لوحة الإدارة، وتذكير واتساب.",
+    demoStepsTitle: "سكريبت العرض للعيادة",
+    demoSteps: [
+      ["افتحي لينك المريض", "المريض يشوف عيادته بس، يختار الخدمة والساعة، ويكتب اسمه."],
+      ["افتحي جدول اليوم", "الاستقبال يعلّم حضور أو غياب، ويقفل ساعة لو الدكتور مشغول."],
+      ["سجّلي الدفع", "لسه، عربون، أو مدفوع. الفاتورة بتطلع برقم وتتطبع."],
+      ["ابعتي التذكير", "الرسالة بتتجهز وواتساب أو SMS بيتفتح. الدكتور هو اللي يبعتها."],
+      ["وري الأدمن", "حجوزات الأسبوع، الفروع، والباقة من لوحة واحدة."],
+    ],
+    demoAccounts: "حسابات التجربة: الأونر owner وكلمة السر owner1234. مدير الأسنان dental-manager وكلمة السر 1234.",
+    pricingTitle: "الأسعار",
+    pricingLead: "أسعار العرض الشهرية. الدفع الحقيقي لسه مش متوصل، والباقة بتتفعّل من لوحة الأونر.",
+    pricingMonth: "جنيه / شهر",
+    pricingFree: "مجاني للتجربة",
+    pricingPick: "ابدئي التجربة",
+    plans: [
+      { name: "تجريبي", price: "", note: "عيادة واحدة تجرب اللينك", items: ["فرع واحد", "3 دكاترة", "80 حجز في الشهر", "تذكير واتساب"], featured: false },
+      { name: "أساسي", price: "499", note: "للعيادة اللي شغالة كل يوم", items: ["3 فروع", "6 دكاترة", "400 حجز في الشهر", "واتساب ورسائل SMS"], featured: true },
+      { name: "برو", price: "999", note: "لمجموعة فروع", items: ["فروع من غير حد", "دكاترة من غير حد", "حجوزات من غير حد", "واتساب ورسائل SMS"], featured: false },
     ],
     stats: [
       ["3", "تخصصات في التجربة"],
@@ -79,8 +101,30 @@ const page = {
     nav: [
       { href: "#specialties", label: "Specialties" },
       { href: "#booking", label: "Booking" },
-      { href: "#why", label: "Why Clinova" },
+      { href: "#demo", label: "Demo" },
+      { href: "#pricing", label: "Pricing" },
       { href: "#faq", label: "Questions" },
+    ],
+    demoTitle: "See the system with voice",
+    demoLead: "The video is under a minute and has sound. It walks through the patient link, the day schedule, the admin panel, and the WhatsApp reminder.",
+    demoStepsTitle: "The clinic walkthrough",
+    demoSteps: [
+      ["Open the patient link", "The patient sees only their clinic, picks a service and an hour, and leaves a name."],
+      ["Open today's schedule", "The desk marks arrived or missed, and blocks an hour if the doctor is busy."],
+      ["Record the payment", "Unpaid, deposit, or paid. The invoice gets a number and can be printed."],
+      ["Send the reminder", "The message is ready and WhatsApp or SMS opens. The doctor sends it."],
+      ["Show the admin panel", "The week's bookings, branches, and plan from one place."],
+    ],
+    demoAccounts: "Demo accounts: owner with password owner1234. Dental manager dental-manager with password 1234.",
+    pricingTitle: "Pricing",
+    pricingLead: "Monthly prices for the demo. Real payment is not connected yet, and the plan is switched from the owner panel.",
+    pricingMonth: "EGP / month",
+    pricingFree: "Free for the demo",
+    pricingPick: "Start the demo",
+    plans: [
+      { name: "Trial", price: "", note: "One clinic trying the link", items: ["1 branch", "3 doctors", "80 bookings a month", "WhatsApp reminders"], featured: false },
+      { name: "Basic", price: "499", note: "For a clinic working every day", items: ["3 branches", "6 doctors", "400 bookings a month", "WhatsApp and SMS"], featured: true },
+      { name: "Pro", price: "999", note: "For a group of branches", items: ["Unlimited branches", "Unlimited doctors", "Unlimited bookings", "WhatsApp and SMS"], featured: false },
     ],
     stats: [
       ["3", "Specialties in the demo"],
@@ -138,6 +182,17 @@ const page = {
   close: string;
   navLabel: string;
   nav: readonly { href: string; label: string }[];
+  demoTitle: string;
+  demoLead: string;
+  demoStepsTitle: string;
+  demoSteps: readonly (readonly [string, string])[];
+  demoAccounts: string;
+  pricingTitle: string;
+  pricingLead: string;
+  pricingMonth: string;
+  pricingFree: string;
+  pricingPick: string;
+  plans: readonly { name: string; price: string; note: string; items: readonly string[]; featured: boolean }[];
   stats: readonly (readonly [string, string])[];
   clinicsTitle: string;
   clinicsLead: string;
@@ -326,6 +381,59 @@ export function Landing() {
                     <h3 className="text-lg font-bold">{title}</h3>
                     <p className="mt-1 leading-7 text-black/70">{body}</p>
                   </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="demo" className="scroll-mt-16 bg-[#f4f7fb] px-6 py-10">
+          <div className="mx-auto w-full max-w-6xl">
+            <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.demoTitle}</h2>
+            <p className="mt-2 max-w-2xl leading-7 text-black/70">{copy.demoLead}</p>
+            <div className="mt-5 flex justify-center">
+              <video
+                className="bg-black"
+                style={{ height: "min(78vh, 640px)", width: "auto", maxWidth: "100%", aspectRatio: "9 / 16" }}
+                controls
+                playsInline
+                preload="metadata"
+                src="/demo/clinova-demo-ar.mp4"
+              >
+                {locale === "ar" ? "المتصفح مش بيشغّل الفيديو." : "This browser cannot play the video."}
+              </video>
+            </div>
+            <h3 className="mt-8 text-2xl font-bold">{copy.demoStepsTitle}</h3>
+            <ol className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+              {copy.demoSteps.map(([title, body], index) => (
+                <li key={title} className="min-w-0 border border-black/10 border-t-4 border-t-brand bg-white p-4">
+                  <p className="text-sm font-bold text-brand">0{index + 1}</p>
+                  <h4 className="mt-2 text-lg font-bold">{title}</h4>
+                  <p className="mt-2 text-sm leading-7 text-black/70">{body}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 text-sm leading-7 text-black/60">{copy.demoAccounts}</p>
+          </div>
+        </section>
+
+        <section id="pricing" className="scroll-mt-16 px-6 py-10">
+          <div className="mx-auto w-full max-w-6xl">
+            <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{copy.pricingTitle}</h2>
+            <p className="mt-2 max-w-2xl leading-7 text-black/70">{copy.pricingLead}</p>
+            <div className="mt-5 grid gap-3 lg:grid-cols-3">
+              {copy.plans.map((plan) => (
+                <article key={plan.name} className={`flex min-w-0 flex-col border p-6 ${plan.featured ? "border-brand bg-[#f6f4ff]" : "border-black/10 bg-white"}`}>
+                  <h3 className="text-2xl font-bold">{plan.name}</h3>
+                  <p className="mt-2 text-sm leading-7 text-black/60">{plan.note}</p>
+                  <p className="mt-4 text-4xl font-bold">
+                    {plan.price ? <span className="font-latin">{plan.price}</span> : copy.pricingFree}
+                    {plan.price ? <span className="ms-2 text-base font-bold text-black/50">{copy.pricingMonth}</span> : null}
+                  </p>
+                  <ul className="mt-4 grid gap-2 text-sm leading-7 text-black/75">
+                    {plan.items.map((item) => <li key={item}>{item}</li>)}
+                  </ul>
+                  <a href="/clinics" className={btn(plan.featured ? "primary" : "outline", "lg", "mt-6")}>{copy.pricingPick}</a>
                 </article>
               ))}
             </div>
