@@ -4,15 +4,17 @@ import path from "path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "url";
 
-const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
-const dbFile = path.join(dataDir, "clinic.sqlite");
+const defaultDataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
+const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : defaultDataDir;
+const dbFile = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.join(dataDir, "clinic.sqlite");
 const legacyFile = path.join(dataDir, "bookings.json");
 
-fs.mkdirSync(dataDir, { recursive: true });
+fs.mkdirSync(path.dirname(dbFile), { recursive: true });
 
 const db = new DatabaseSync(dbFile);
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
   CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -73,12 +75,37 @@ db.exec(`
     position INTEGER NOT NULL DEFAULT 0,
     data TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS orgs (
+    id TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,
+    clinic_id TEXT NOT NULL,
+    booking_id TEXT NOT NULL,
+    number TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_booking ON invoices(clinic_id, booking_id);
+  CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    clinic_id TEXT NOT NULL,
+    booking_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_clinic ON messages(clinic_id, sent_at);
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_bookings_clinic_date ON bookings(clinic_id, date_key);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_active_slot
+    ON bookings(clinic_id, doctor_id, date_key, time)
+    WHERE status != 'cancelled';
   CREATE INDEX IF NOT EXISTS idx_blocks_clinic_date ON blocks(clinic_id, date_key);
   CREATE INDEX IF NOT EXISTS idx_waitlist_clinic_date ON waitlist(clinic_id, date_key);
 `);
@@ -377,7 +404,7 @@ export function saveClinicDefinition(definition) {
 export function deleteClinicEverywhere(clinicId) {
   db.exec("BEGIN");
   try {
-    for (const table of ["bookings", "blocks", "patients", "waitlist", "settings"]) {
+    for (const table of ["bookings", "blocks", "patients", "waitlist", "settings", "invoices", "messages"]) {
       db.prepare(`DELETE FROM ${table} WHERE clinic_id = ?`).run(clinicId);
     }
     db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE clinic_id = ?)").run(clinicId);
@@ -468,3 +495,169 @@ export function sessionUser(token) {
 export function logout(token) {
   db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
 }
+
+const upsertBookingStmt = db.prepare(`
+  INSERT INTO bookings (id, clinic_id, date_key, time, service_id, doctor_id, name, phone, pay, status, reminders)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(id) DO UPDATE SET
+    date_key = excluded.date_key,
+    time = excluded.time,
+    service_id = excluded.service_id,
+    doctor_id = excluded.doctor_id,
+    name = excluded.name,
+    phone = excluded.phone,
+    pay = excluded.pay,
+    status = excluded.status,
+    reminders = excluded.reminders
+`);
+
+const upsertPatientStmt = db.prepare(`
+  INSERT INTO patients (clinic_id, phone, name, note, last_visit)
+  VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT(clinic_id, phone) DO UPDATE SET
+    name = excluded.name,
+    note = excluded.note,
+    last_visit = excluded.last_visit
+`);
+
+export function isSlotConflict(error) {
+  return Boolean(error && /UNIQUE constraint failed/i.test(String(error.message || "")));
+}
+
+export function saveBookingRow(clinicId, item) {
+  upsertBookingStmt.run(
+    String(item.id),
+    clinicId,
+    item.dateKey,
+    item.time,
+    item.serviceId || "",
+    item.doctorId || "",
+    item.name || "",
+    item.phone || "",
+    item.pay || "due",
+    item.status || "new",
+    JSON.stringify(item.reminders || {}),
+  );
+}
+
+export function createBookingsAndPatient(clinicId, created, patient) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const item of created) {
+      insertBooking.run(
+        String(item.id),
+        clinicId,
+        item.dateKey,
+        item.time,
+        item.serviceId || "",
+        item.doctorId || "",
+        item.name || "",
+        item.phone || "",
+        item.pay || "due",
+        item.status || "new",
+        JSON.stringify(item.reminders || {}),
+      );
+    }
+    if (patient) {
+      upsertPatientStmt.run(
+        clinicId,
+        patient.phone,
+        patient.name || "",
+        patient.note || "",
+        patient.lastVisit ? JSON.stringify(patient.lastVisit) : null,
+      );
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function deleteNewBookingsFor(clinicId) {
+  db.prepare("DELETE FROM bookings WHERE clinic_id = ? AND status = 'new'").run(clinicId);
+}
+
+export function upsertPatientRow(clinicId, patient) {
+  upsertPatientStmt.run(
+    clinicId,
+    patient.phone,
+    patient.name || "",
+    patient.note || "",
+    patient.lastVisit ? JSON.stringify(patient.lastVisit) : null,
+  );
+}
+
+export function insertWaitlistRow(clinicId, item) {
+  insertWait.run(
+    String(item.id),
+    clinicId,
+    item.dateKey,
+    item.time,
+    item.doctorId || "",
+    item.serviceId || "",
+    item.name || "",
+    item.phone || "",
+  );
+}
+
+export function orgRecords() {
+  return db.prepare("SELECT data FROM orgs ORDER BY id").all().map((row) => parseJson(row.data, null)).filter(Boolean);
+}
+
+export function orgRecord(id) {
+  const row = db.prepare("SELECT data FROM orgs WHERE id = ?").get(id);
+  return parseJson(row?.data, null);
+}
+
+export function saveOrgRecord(org) {
+  db.prepare("INSERT INTO orgs (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
+    .run(org.id, JSON.stringify(org));
+}
+
+export function deleteOrgRecord(id) {
+  db.prepare("DELETE FROM orgs WHERE id = ?").run(id);
+}
+
+export function invoiceForBooking(clinicId, bookingId) {
+  const row = db.prepare("SELECT data FROM invoices WHERE clinic_id = ? AND booking_id = ?").get(clinicId, bookingId);
+  return parseJson(row?.data, null);
+}
+
+export function invoicesFor(clinicId) {
+  return db.prepare("SELECT data FROM invoices WHERE clinic_id = ? ORDER BY number DESC").all(clinicId)
+    .map((row) => parseJson(row.data, null))
+    .filter(Boolean);
+}
+
+export function saveInvoiceRecord(invoice) {
+  db.prepare(`
+    INSERT INTO invoices (id, clinic_id, booking_id, number, data) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET data = excluded.data
+  `).run(invoice.id, invoice.clinicId, invoice.bookingId, invoice.number, JSON.stringify(invoice));
+}
+
+export function nextInvoiceNumber(clinicId) {
+  const count = db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE clinic_id = ?").get(clinicId).n;
+  return `${String(clinicId).toUpperCase()}-${String(count + 1).padStart(4, "0")}`;
+}
+
+export function messagesFor(clinicId) {
+  return db.prepare("SELECT data FROM messages WHERE clinic_id = ? ORDER BY sent_at DESC LIMIT 80").all(clinicId)
+    .map((row) => parseJson(row.data, null))
+    .filter(Boolean);
+}
+
+export function insertMessage(message) {
+  db.prepare("INSERT INTO messages (id, clinic_id, booking_id, channel, kind, sent_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(message.id, message.clinicId, message.bookingId, message.channel, message.kind, message.sentAt, JSON.stringify(message));
+}
+
+export function dbPath() {
+  return dbFile;
+}
+
+export function closeDb() {
+  db.close();
+}
+

@@ -218,6 +218,32 @@ export type Copy = {
   deleteClinicHint: string;
   confirmDeleteClinic: string;
   clinicDeleted: string;
+  invoicesTab: string;
+  invoicesHint: string;
+  invoicesEmpty: string;
+  invoiceNumber: string;
+  printInvoice: string;
+  planTab: string;
+  planHint: string;
+  planCurrent: string;
+  planUsage: (clinics: number, bookings: number) => string;
+  planLimit: (value: number) => string;
+  planUnlimited: string;
+  planSmsYes: string;
+  planSmsNo: string;
+  choosePlan: string;
+  planSaved: string;
+  orgLabel: string;
+  newOrg: string;
+  orgNameAr: string;
+  orgNameEn: string;
+  invoices: string;
+  sendSms: string;
+  sms: string;
+  messageLog: string;
+  messageLogEmpty: string;
+  channelWhatsApp: string;
+  channelSms: string;
   statsToday: string;
   statsWeek: string;
   statsAttendance: string;
@@ -477,6 +503,32 @@ export const copy: Record<Locale, Copy> = {
     deleteClinicHint: "هيتمسح كل حاجة تبعها: الحجوزات والمرضى والحسابات. مينفعش ترجعيها تاني.",
     confirmDeleteClinic: "متأكدة؟ دوسي تاني للمسح",
     clinicDeleted: "العيادة اتمسحت",
+    invoicesTab: "الفواتير",
+    invoicesHint: "كل دفعة أو عربون بيتسجل هنا برقم فاتورة. تقدري تطبعيها للمريض.",
+    invoicesEmpty: "لسه مفيش فواتير. غيّري حالة الدفع لأي زيارة.",
+    invoiceNumber: "رقم الفاتورة",
+    printInvoice: "اطبعي الفاتورة",
+    planTab: "الاشتراك",
+    planHint: "الباقة على مستوى المجموعة. تغييرها تجريبي من هنا من غير دفع حقيقي.",
+    planCurrent: "الباقة الحالية",
+    planUsage: (clinics, bookings) => `${clinics} فروع · ${bookings} حجوزات الشهر ده`,
+    planLimit: (value) => (value > 0 ? String(value) : "من غير حد"),
+    planUnlimited: "من غير حد",
+    planSmsYes: "واتساب ورسائل SMS",
+    planSmsNo: "واتساب فقط",
+    choosePlan: "اختاري الباقة",
+    planSaved: "الباقة اتغيرت",
+    orgLabel: "المجموعة / الفرع",
+    newOrg: "مجموعة جديدة",
+    orgNameAr: "اسم المجموعة (عربي)",
+    orgNameEn: "اسم المجموعة (إنجليزي)",
+    invoices: "الفواتير",
+    sendSms: "إرسال SMS",
+    sms: "SMS",
+    messageLog: "سجل الرسائل",
+    messageLogEmpty: "لسه مفيش رسائل متسجلة.",
+    channelWhatsApp: "واتساب",
+    channelSms: "SMS",
     statsToday: "حجوزات النهارده",
     statsWeek: "حجوزات الأسبوع",
     statsAttendance: "نسبة الحضور",
@@ -536,13 +588,24 @@ export const copy: Record<Locale, Copy> = {
       login_required: "محتاجة تسجلي دخول الأول.",
       forbidden: "الحساب ده مش مسموحله بالخطوة دي.",
       bad_user: "اسم المستخدم من 3 لـ 32 حرف إنجليزي أو أرقام، والاسم مطلوب.",
-      weak_password: "كلمة السر لازم تبقى 4 حروف على الأقل.",
+      weak_password: "كلمة السر لازم تبقى 8 حروف على الأقل.",
+      rate_limited: "محاولات كتير في وقت قصير، جرّب تاني بعد شوية.",
+      bad_json: "البيانات المبعوتة مش مظبوطة.",
+      server_error: "حصل خطأ غير متوقع في السيرفر، جرّب تاني.",
       username_taken: "اسم المستخدم ده موجود قبل كده.",
       bad_clinic_id: "الرابط من 2 لـ 30 حرف إنجليزي صغير أو أرقام أو -، ولازم يبدأ بحرف.",
       clinic_exists: "فيه عيادة بالرابط ده قبل كده.",
       bad_clinic: "اكتب التخصص واسم العيادة بالعربي على الأقل.",
       bad_services: "كل خدمة محتاجة اسم ومدة من 5 لـ 240 دقيقة، ولازم خدمة واحدة على الأقل.",
       bad_hours: "مواعيد الفتح والقفل مش مظبوطة.",
+      bad_plan: "الباقة دي مش موجودة.",
+      missing_org: "المجموعة مش موجودة.",
+      bad_org: "اسم المجموعة مطلوب، والرابط إنجليزي.",
+      org_exists: "فيه مجموعة بالاسم ده قبل كده.",
+      plan_clinics: "الباقة وصلت لحد الفروع. ارفعي الباقة أو اختاري مجموعة تانية.",
+      plan_doctors: "الباقة وصلت لحد الدكاترة في الفرع ده.",
+      plan_bookings: "الباقة وصلت لحد الحجوزات الشهر ده.",
+      plan_sms: "الرسائل النصية متاحة من باقة أساسي أو برو.",
       missing_user: "الحساب مش موجود.",
       missing_doctor: "الحساب مش مربوط بدكتور.",
       request_failed: "السيرفر رفض الطلب.",
@@ -766,6 +829,32 @@ export const copy: Record<Locale, Copy> = {
     deleteClinicHint: "Everything that belongs to it is deleted: bookings, patients, and accounts. This cannot be undone.",
     confirmDeleteClinic: "Sure? Click again to delete",
     clinicDeleted: "Clinic deleted",
+    invoicesTab: "Invoices",
+    invoicesHint: "Each deposit or payment is saved here with an invoice number you can print for the patient.",
+    invoicesEmpty: "No invoices yet. Change the payment status of any visit.",
+    invoiceNumber: "Invoice number",
+    printInvoice: "Print invoice",
+    planTab: "Subscription",
+    planHint: "The plan belongs to the group. Changing it here is a demo switch, with no real payment.",
+    planCurrent: "Current plan",
+    planUsage: (clinics, bookings) => `${clinics} branches · ${bookings} bookings this month`,
+    planLimit: (value) => (value > 0 ? String(value) : "Unlimited"),
+    planUnlimited: "Unlimited",
+    planSmsYes: "WhatsApp and SMS",
+    planSmsNo: "WhatsApp only",
+    choosePlan: "Choose a plan",
+    planSaved: "Plan updated",
+    orgLabel: "Group / branch",
+    newOrg: "New group",
+    orgNameAr: "Group name (Arabic)",
+    orgNameEn: "Group name (English)",
+    invoices: "Invoices",
+    sendSms: "Send SMS",
+    sms: "SMS",
+    messageLog: "Message log",
+    messageLogEmpty: "No messages logged yet.",
+    channelWhatsApp: "WhatsApp",
+    channelSms: "SMS",
     statsToday: "Booked today",
     statsWeek: "Booked this week",
     statsAttendance: "Attendance rate",
@@ -825,13 +914,24 @@ export const copy: Record<Locale, Copy> = {
       login_required: "Please sign in first.",
       forbidden: "This account is not allowed to do that.",
       bad_user: "Username must be 3 to 32 English letters or digits, and a name is required.",
-      weak_password: "Password must be at least 4 characters.",
+      weak_password: "Password must be at least 8 characters.",
+      rate_limited: "Too many attempts. Please wait a moment and try again.",
+      bad_json: "Invalid request payload.",
+      server_error: "Something went wrong on the server. Please try again.",
       username_taken: "That username is already taken.",
       bad_clinic_id: "The link must be 2 to 30 lowercase English letters, digits, or dashes, starting with a letter.",
       clinic_exists: "A clinic with that link already exists.",
       bad_clinic: "Enter at least the Arabic specialty and clinic name.",
       bad_services: "Each service needs a name and 5 to 240 minutes, and at least one service is required.",
       bad_hours: "The opening and closing times are not valid.",
+      bad_plan: "That plan does not exist.",
+      missing_org: "That group does not exist.",
+      bad_org: "The group needs a name, and an English link.",
+      org_exists: "A group with that link already exists.",
+      plan_clinics: "This plan is at its branch limit. Upgrade, or pick another group.",
+      plan_doctors: "This plan is at its doctor limit for this branch.",
+      plan_bookings: "This plan is at its booking limit for this month.",
+      plan_sms: "SMS is available on the Basic or Pro plan.",
       missing_user: "Account not found.",
       missing_doctor: "This account is not linked to a doctor.",
       request_failed: "The server rejected the request.",

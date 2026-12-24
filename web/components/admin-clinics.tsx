@@ -5,7 +5,7 @@ import { Building2, Plus, Save, Tag, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, withLang } from "@/lib/api";
 import { weekdayByIndex } from "@/lib/dates";
-import type { ClinicForm, ClinicServiceForm } from "@/lib/types";
+import type { BillingPlan, ClinicForm, ClinicServiceForm } from "@/lib/types";
 import { useLocale } from "@/components/locale";
 import { Field, OptionSelect } from "@/components/admin-fields";
 import { Button } from "@/components/ui/button";
@@ -219,8 +219,25 @@ export function NewClinicPanel({ onCreated, onClose, onError }: { onCreated: (id
   const [hours, setHours] = useState({ open: "10:00", close: "20:00", step: "30", closedWeekday: "5" });
   const [services, setServices] = useState<ClinicServiceForm[]>([blankService()]);
   const [managerPassword, setManagerPassword] = useState("");
+  const [orgs, setOrgs] = useState<BillingPlan[]>([]);
+  const [orgId, setOrgId] = useState("clinova");
+  const [newOrg, setNewOrg] = useState({ nameAr: "", nameEn: "" });
   const [saving, setSaving] = useState(false);
   const slug = id.trim().toLowerCase();
+  const reportError = useRef(onError);
+
+  useEffect(() => {
+    reportError.current = onError;
+  });
+
+  useEffect(() => {
+    api<{ orgs: BillingPlan[] }>(withLang("/api/orgs", locale))
+      .then((payload) => {
+        setOrgs(payload.orgs);
+        setOrgId((current) => payload.orgs.some((org) => org.orgId === current) ? current : payload.orgs[0]?.orgId || "clinova");
+      })
+      .catch((caught) => reportError.current(caught));
+  }, [locale]);
 
   async function create() {
     setSaving(true);
@@ -230,6 +247,8 @@ export function NewClinicPanel({ onCreated, onClose, onError }: { onCreated: (id
         json({
           lang: locale,
           id: slug,
+          orgId: orgId === "__new" ? "" : orgId,
+          ...(orgId === "__new" ? { newOrg } : {}),
           ...profile,
           doctors: [doctor],
           ...hours,
@@ -270,6 +289,20 @@ export function NewClinicPanel({ onCreated, onClose, onError }: { onCreated: (id
       >
         <CardContent className="grid gap-6 py-4">
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t.orgLabel} htmlFor="new-org" className="sm:col-span-2">
+              <OptionSelect
+                id="new-org"
+                value={orgId}
+                onChange={setOrgId}
+                options={[...orgs.map((org) => ({ value: org.orgId, label: org.orgName })), { value: "__new", label: t.newOrg }]}
+              />
+            </Field>
+            {orgId === "__new" ? (
+              <>
+                <TextField id="new-org-ar" label={t.orgNameAr} dir="rtl" value={newOrg.nameAr} onChange={(value) => setNewOrg((current) => ({ ...current, nameAr: value }))} />
+                <TextField id="new-org-en" label={t.orgNameEn} dir="ltr" value={newOrg.nameEn} onChange={(value) => setNewOrg((current) => ({ ...current, nameEn: value }))} />
+              </>
+            ) : null}
             <Field label={t.clinicLink} htmlFor="new-id">
               <Input id="new-id" dir="ltr" className="font-latin h-10" placeholder="eyes" value={id} onChange={(event) => setId(event.target.value)} />
               <p className="font-latin text-xs text-muted-foreground" dir="ltr">{t.clinicLinkHint(slug)}</p>
@@ -307,7 +340,7 @@ export function NewClinicPanel({ onCreated, onClose, onError }: { onCreated: (id
           <Button type="button" variant="outline" size="lg" className="h-10" onClick={onClose}>
             {t.back}
           </Button>
-          <Button type="submit" size="lg" className="h-10 px-5" disabled={saving || !slug || !profile.labelAr || !profile.nameAr || !doctor.nameAr || managerPassword.length < 4}>
+          <Button type="submit" size="lg" className="h-10 px-5" disabled={saving || !slug || !profile.labelAr || !profile.nameAr || !doctor.nameAr || managerPassword.length < 8 || (orgId === "__new" && !newOrg.nameAr)}>
             <Plus />
             {t.createClinic}
           </Button>

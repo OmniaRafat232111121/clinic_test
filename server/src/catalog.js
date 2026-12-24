@@ -1,17 +1,50 @@
+import crypto from "crypto";
 import {
   blocksFor,
   bookingsFor,
   clinicDefinitions,
+  createBookingsAndPatient,
   deleteClinicEverywhere,
+  deleteNewBookingsFor,
+  insertWaitlistRow,
+  isSlotConflict,
   patientsFor,
+  saveBookingRow,
   saveClinic,
   saveClinicDefinition,
   savePart,
-  saveSpecialtyBookings,
   seedClinicDefinitions,
   settingsFor,
+  upsertPatientRow,
   waitlistFor,
 } from "./store.js";
+import {
+  assertCanBook,
+  assertCanCreateClinic,
+  assertCanSaveDoctors,
+  assertSms,
+  clinicInvoices,
+  clinicMessages,
+  createOrg,
+  dropEmptyOrg,
+  ensureDefaultOrg,
+  issueInvoice,
+  listOrgs,
+  logMessage,
+  orgIdOf,
+  orgOf,
+  orgPublic,
+  publicPlan,
+  setOrgPlan,
+} from "./billing.js";
+
+const isProd = process.env.NODE_ENV === "production";
+
+function seedsEnabled(spec) {
+  const value = settingsFor(spec.id).showSeeds;
+  if (typeof value === "boolean") return value;
+  return !isProd;
+}
 
 const L = (ar, en) => ({ ar, en });
 
@@ -102,9 +135,15 @@ const demoClinics = [
       ["حسام إياد", "knee", "confirmed", "01010003003"],
     ],
   },
-].map((clinic) => ({ ...clinic, kind: "fixed", photo: `/clinics/${clinic.id}.jpg` }));
+].map((clinic) => ({ ...clinic, kind: "fixed", photo: `/clinics/${clinic.id}.jpg`, orgId: "clinova" }));
 
-seedClinicDefinitions(demoClinics);
+if (!isProd || process.env.SEED_DEMO_CLINICS === "true") {
+  seedClinicDefinitions(demoClinics);
+}
+ensureDefaultOrg();
+for (const clinic of clinicDefinitions()) {
+  if (!clinic.orgId) saveClinicDefinition({ ...clinic, orgId: "clinova" });
+}
 
 function allClinics() {
   return clinicDefinitions();
@@ -328,10 +367,20 @@ export function createClinic(input) {
   const slots = buildSlots(clean(input?.open, 5) || "10:00", clean(input?.close, 5) || "20:00", Number(input?.step) || 30);
   if (!slots.length) return { status: 400, code: "bad_hours" };
   const closedWeekday = Number(input?.closedWeekday);
+  const orgInput = String(input?.orgId || "").trim().toLowerCase();
+  let orgId = orgInput || "clinova";
+  if (input?.newOrg) {
+    const created = createOrg(input.newOrg);
+    if (created.status !== 200) return created;
+    orgId = created.org.id;
+  }
+  const blocked = assertCanCreateClinic(orgId);
+  if (blocked) return blocked;
   const definition = {
     id,
     kind: "fixed",
     deskCode: "",
+    orgId,
     label: profile.label,
     blurb: profile.blurb,
     clinic: { name: profile.name, doctor: doctors[0].name, area: profile.area },
@@ -362,7 +411,9 @@ export function updateClinic(spec, input) {
 }
 
 export function removeClinic(spec) {
+  const orgId = spec.orgId || "clinova";
   deleteClinicEverywhere(spec.id);
+  dropEmptyOrg(orgId);
 }
 
 export function publicList(lang = "ar") {
@@ -374,6 +425,7 @@ export function publicList(lang = "ar") {
     area: text(item.clinic.area, lang),
     serviceCount: item.services.length,
     photo: photoOf(item),
+    ...orgPublic(item, lang),
   }));
 }
 
@@ -391,6 +443,7 @@ export function publicSpecialty(spec, lang = "ar") {
     closedWeekday: activeClosed(spec),
     slots: activeSlots(spec),
     photo: photoOf(spec),
+    ...orgPublic(spec, lang),
     doctors: doctorsOf(spec).map((doctor) => ({
       id: doctor.id,
       name: text(doctor.name, lang),
@@ -539,7 +592,7 @@ export function dayView(spec, dateKey, lang = "ar", deskOk = false, doctorId = "
   const stored = listedBookings(spec, dateKey);
   const storedIds = new Set(stored.map((item) => item.id));
   const takenSlots = new Set(stored.filter((item) => item.status !== "cancelled").map((item) => `${item.doctorId || doctorsOf(spec)[0].id}|${item.time}`));
-  const showSeeds = settingsFor(spec.id).showSeeds !== false;
+  const showSeeds = seedsEnabled(spec);
   const appointments = closed
     ? []
     : [...(showSeeds ? seedFor(spec, dateKey).filter((item) => !storedIds.has(item.id) && !takenSlots.has(`${item.doctorId}|${item.time}`)) : []), ...stored]
@@ -621,15 +674,27 @@ export function reminderFeed(spec, lang = "ar", now = new Date()) {
   return feed.sort((a, b) => Number(b.due) - Number(a.due) || a.dateKey.localeCompare(b.dateKey) || a.time.localeCompare(b.time));
 }
 
-export function markReminder(spec, bookingId, kind) {
+export function markReminder(spec, bookingId, kind, channel = "whatsapp", body = "", lang = "ar") {
   const bookings = bookingsFor(spec.id);
   const booking = bookings.find((item) => item.id === bookingId);
   if (!booking) return { status: 404, code: "missing_booking" };
+  const nextChannel = channel === "sms" ? "sms" : "whatsapp";
+  if (nextChannel === "sms") {
+    const blocked = assertSms(spec);
+    if (blocked) return blocked;
+  }
   const key = kind === "two_hours" ? "twoHours" : "dayBefore";
-  booking.reminders = { ...(booking.reminders || {}), [key]: new Date().toISOString() };
-  saveSpecialtyBookings(spec.id, bookings);
-  return { status: 200, ok: true };
+  booking.reminders = { ...(booking.reminders || {}), [key]: new Date().toISOString(), channel: nextChannel };
+  saveBookingRow(spec.id, booking);
+  const message = logMessage(spec, booking, nextChannel, kind === "two_hours" ? "two_hours" : "day_before", String(body || reminderBody(spec, booking, lang, kind)));
+  return { status: 200, ok: true, message };
 }
+
+export function clinicBilling(spec, lang = "ar") {
+  return publicPlan(orgOf(spec), lang);
+}
+
+export { clinicInvoices, clinicMessages, listOrgs, setOrgPlan, orgIdOf, createOrg };
 
 export function publicBooking(spec, bookingId, lang = "ar") {
   const booking = bookingsFor(spec.id).find((item) => item.id === bookingId);
@@ -676,7 +741,12 @@ export function replyToBooking(spec, bookingId, input, lang = "ar") {
   } else {
     return { status: 400, code: "bad_status" };
   }
-  saveSpecialtyBookings(spec.id, bookings);
+  try {
+    saveBookingRow(spec.id, booking);
+  } catch (error) {
+    if (isSlotConflict(error)) return { status: 409, code: "taken" };
+    throw error;
+  }
   return { status: 200, booking: publicBooking(spec, bookingId, lang) };
 }
 
@@ -686,7 +756,12 @@ export function setBookingStatus(spec, bookingId, status) {
   const found = ensureBooking(spec, bookingId);
   if (!found) return { status: 404, code: "missing_booking" };
   found.booking.status = status;
-  saveSpecialtyBookings(spec.id, found.bookings);
+  try {
+    saveBookingRow(spec.id, found.booking);
+  } catch (error) {
+    if (isSlotConflict(error)) return { status: 409, code: "taken" };
+    throw error;
+  }
   return { status: 200, ok: true };
 }
 
@@ -787,6 +862,8 @@ export function createBooking(spec, input, lang = "ar") {
     return { status: 400, code: "bad_phone" };
   }
   const repeats = input.repeat && (service.sessions || 0) > 1 ? service.sessions : 1;
+  const bookedOut = assertCanBook(spec, repeats);
+  if (bookedOut) return bookedOut;
   const created = [];
   let cursor = dateKey;
   for (let guard = 0; created.length < repeats && guard < repeats * 8; guard += 1) {
@@ -794,7 +871,7 @@ export function createBooking(spec, input, lang = "ar") {
     const free = open && !dayView(spec, cursor, lang, true, doctorId).slots.some((slot) => slot.time === time && slot.taken);
     if (free) {
       created.push({
-        id: `${Date.now()}-${created.length}`,
+        id: crypto.randomUUID(),
         dateKey: cursor,
         time,
         serviceId,
@@ -812,19 +889,21 @@ export function createBooking(spec, input, lang = "ar") {
     cursor = dateKeyOf(next);
   }
   const booking = created[0];
-  const patients = patientsFor(spec.id);
-  const patient = patients.find((item) => item.phone === phone) || { phone, name, note: "" };
+  const existingPatient = patientsFor(spec.id).find((item) => item.phone === phone);
+  const patient = existingPatient ? { ...existingPatient } : { phone, name, note: "" };
   patient.name = name;
   patient.lastVisit = { dateKey, time, serviceId };
-  savePart(spec.id, {
-    bookings: [...bookingsFor(spec.id), ...created],
-    patients: patients.some((item) => item.phone === phone) ? patients : [...patients, patient],
-  });
+  try {
+    createBookingsAndPatient(spec.id, created, patient);
+  } catch (error) {
+    if (isSlotConflict(error)) return { status: 409, code: "taken" };
+    throw error;
+  }
   return { status: 201, booking, count: created.length, reminder: reminderText(spec, booking, lang) };
 }
 
 export function clearNewBookings(spec) {
-  saveSpecialtyBookings(spec.id, bookingsFor(spec.id).filter((item) => item.status !== "new"));
+  deleteNewBookingsFor(spec.id);
 }
 
 function buildSlots(open, close, step) {
@@ -900,6 +979,8 @@ export function saveAdmin(spec, input) {
     doctors.push({ id, name: L(nameAr, nameEn || nameAr), visible: item?.visible !== false });
   }
   if (!doctors.length || doctors.length > 8) return { status: 400, code: "bad_doctor" };
+  const doctorLimit = assertCanSaveDoctors(spec, doctors.length);
+  if (doctorLimit) return doctorLimit;
   if (!doctors.some((doctor) => doctor.visible)) return { status: 400, code: "bad_doctor" };
   const previous = doctorsOf(spec).map((doctor) => doctor.id);
   const removed = previous.filter((id) => !seen.has(id));
@@ -947,10 +1028,10 @@ export function saveAdmin(spec, input) {
       hiddenSlots,
       prices,
       ...(stops ? { stops } : {}),
-      showSeeds: input.showSeeds === undefined ? current.showSeeds !== false : Boolean(input.showSeeds),
+      showSeeds: input.showSeeds === undefined ? seedsEnabled(spec) : Boolean(input.showSeeds),
     },
   });
-  return { status: 200, doctors: adminDoctors(spec), showSeeds: settingsFor(spec.id).showSeeds !== false };
+  return { status: 200, doctors: adminDoctors(spec), showSeeds: seedsEnabled(spec) };
 }
 
 export function updateBooking(spec, bookingId, input) {
@@ -978,7 +1059,12 @@ export function updateBooking(spec, bookingId, input) {
   booking.time = time;
   booking.serviceId = serviceId;
   booking.doctorId = doctorId;
-  saveSpecialtyBookings(spec.id, found.bookings);
+  try {
+    saveBookingRow(spec.id, booking);
+  } catch (error) {
+    if (isSlotConflict(error)) return { status: 409, code: "taken" };
+    throw error;
+  }
   return { status: 200, ok: true };
 }
 
@@ -992,34 +1078,38 @@ export function joinWaitlist(spec, input) {
   if (name.length < 3) return { status: 400, code: "bad_name" };
   if (!phonePattern.test(phone)) return { status: 400, code: "bad_phone" };
   if (!activeSlots(spec).includes(time)) return { status: 400, code: "bad_time" };
-  const item = { id: `${Date.now()}`, dateKey, time, doctorId, serviceId, name, phone };
-  savePart(spec.id, { waitlist: [...waitlistFor(spec.id), item] });
+  const item = { id: crypto.randomUUID(), dateKey, time, doctorId, serviceId, name, phone };
+  insertWaitlistRow(spec.id, item);
   return { status: 201, item };
 }
 
 export function savePatientNote(spec, phone, note) {
   const normalized = normalizePhone(phone);
-  const patients = patientsFor(spec.id);
-  let patient = patients.find((item) => item.phone === normalized);
+  let patient = patientsFor(spec.id).find((item) => item.phone === normalized);
   if (!patient) {
     const booking = bookingsFor(spec.id).find((item) => item.phone === normalized);
     if (!booking) return { status: 404, code: "missing_booking" };
     patient = { phone: normalized, name: booking.name, note: "", lastVisit: { dateKey: booking.dateKey, time: booking.time, serviceId: booking.serviceId } };
-    patients.push(patient);
+  } else {
+    patient = { ...patient };
   }
   patient.note = String(note || "").slice(0, 240);
-  savePart(spec.id, { patients });
+  upsertPatientRow(spec.id, patient);
   return { status: 200, patient };
 }
 
-export function setPay(spec, bookingId, pay) {
+export function setPay(spec, bookingId, pay, lang = "ar") {
   const allowed = ["due", "deposit", "paid"];
   if (!allowed.includes(pay)) return { status: 400, code: "bad_status" };
   const found = ensureBooking(spec, bookingId);
   if (!found) return { status: 404, code: "missing_booking" };
   found.booking.pay = pay;
-  saveSpecialtyBookings(spec.id, found.bookings);
-  return { status: 200, ok: true };
+  saveBookingRow(spec.id, found.booking);
+  const service = serviceById(spec, found.booking.serviceId);
+  const invoice = pay === "due"
+    ? issueInvoice(spec, found.booking, lang, service ? priceOf(spec, service, lang) : "", text(service?.name, lang) || found.booking.serviceId)
+    : issueInvoice(spec, found.booking, lang, service ? priceOf(spec, service, lang) : "", text(service?.name, lang) || found.booking.serviceId);
+  return { status: 200, ok: true, invoice };
 }
 
 export function searchPatients(spec, query) {
@@ -1108,7 +1198,7 @@ export function clinicBoard(spec, dateKey, lang = "ar") {
         defaultPrice: text(service.price, lang),
         price: settingsFor(spec.id).prices?.[service.id] || "",
       })),
-      showSeeds: settingsFor(spec.id).showSeeds !== false,
+      showSeeds: seedsEnabled(spec),
       slots: clinicSlots(spec),
       hiddenSlots: settingsFor(spec.id).hiddenSlots || [],
     },
@@ -1118,7 +1208,7 @@ export function clinicBoard(spec, dateKey, lang = "ar") {
 
 function bookingsOn(spec, dateKey) {
   const stored = listedBookings(spec, dateKey);
-  if (settingsFor(spec.id).showSeeds === false) return stored;
+  if (!seedsEnabled(spec)) return stored;
   const lead = doctorsOf(spec)[0].id;
   const ids = new Set(stored.map((item) => item.id));
   const taken = new Set(stored.filter((item) => item.status !== "cancelled").map((item) => `${item.doctorId || lead}|${item.time}`));

@@ -18,3 +18,8 @@ export function whatsAppLink(phone: string, text: string) {
   const international = local.startsWith("0") ? `2${local}` : local;
   return `https://wa.me/${international}?text=${encodeURIComponent(text)}`;
 }
+
+export function smsLink(phone: string, text: string) {
+  const local = normalizePhone(phone);
+  return `sms:${local}?body=${encodeURIComponent(text)}`;
+}

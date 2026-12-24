@@ -16,6 +16,7 @@ import {
   Moon,
   Phone,
   Printer,
+  MessageSquare,
   Receipt,
   Save,
   Search,
@@ -35,8 +36,8 @@ import {
 import { ApiError, api, getAuth, signIn, withLang } from "@/lib/api";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import { statusLabel } from "@/lib/i18n";
-import { egyptianMobile, whatsAppLink } from "@/lib/phone";
-import type { Appointment, BookingResult, ClinicBoard, DayView, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
+import { egyptianMobile, smsLink, whatsAppLink } from "@/lib/phone";
+import type { Appointment, BookingResult, ClinicBoard, DayView, Invoice, MessageLog, ReminderItem, Screen, Specialty, SpecialtyListItem, VisitStatus } from "@/lib/types";
 import { btn, chip, segment, segmentGroup, tile } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
@@ -69,7 +70,9 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const [patientHits, setPatientHits] = useState<{ phone: string; name: string; note: string }[]>([]);
   const [receipt, setReceipt] = useState<Appointment | null>(null);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
-  const [staffTab, setStaffTab] = useState<"day" | "reminders" | "patients" | "report" | "settings" | "admin">("day");
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [messages, setMessages] = useState<MessageLog[]>([]);
+  const [staffTab, setStaffTab] = useState<"day" | "reminders" | "invoices" | "patients" | "report" | "settings" | "admin">("day");
   const [settingsSaved, setSettingsSaved] = useState(false);
   const specialtyId = spec?.id;
 
@@ -184,6 +187,17 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     }
     const next = await api<ReminderItem[]>(withLang(`/api/specialties/${id}/reminders`, locale));
     setReminders(next);
+    const logged = await api<{ messages: MessageLog[] }>(`/api/specialties/${id}/messages`);
+    setMessages(logged.messages);
+  }
+
+  async function loadInvoices(id: string) {
+    if (!staffAccess(id)) {
+      setInvoices([]);
+      return;
+    }
+    const payload = await api<{ invoices: Invoice[] }>(`/api/specialties/${id}/invoices`);
+    setInvoices(payload.invoices);
   }
 
   async function loadDay(key: string) {
@@ -225,6 +239,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
       return;
     }
     await loadReminders(spec.id);
+    await loadInvoices(spec.id);
     if (spec.kind === "field") {
       const stop = spec.stops.find((item) => item.date === dateKey) ?? spec.stops[0];
       if (!stop) return;
@@ -321,19 +336,20 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
     await api(withLang(`/api/specialties/${spec.id}/bookings/${id}/pay`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pay: nextPay }),
+      body: JSON.stringify({ pay: nextPay, lang: locale }),
     });
     await loadDay(dateKey);
+    await loadInvoices(spec.id);
   }
 
-  async function sendReminder(item: ReminderItem) {
+  async function sendReminder(item: ReminderItem, channel: "whatsapp" | "sms" = "whatsapp") {
     if (!spec) return;
     const text = `${item.text}\n${window.location.origin}/reply?clinic=${spec.id}&booking=${item.id}`;
-    window.open(whatsAppLink(item.phone, text), "_blank", "noopener,noreferrer");
+    window.open(channel === "sms" ? smsLink(item.phone, text) : whatsAppLink(item.phone, text), "_blank", "noopener,noreferrer");
     await api(withLang(`/api/specialties/${spec.id}/bookings/${item.id}/reminder`, locale), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: item.kind }),
+      body: JSON.stringify({ kind: item.kind, channel, text, lang: locale }),
     });
     await loadReminders(spec.id);
   }
@@ -379,6 +395,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const staffTabs = [
     ["day", t.schedule],
     ["reminders", t.reminders],
+    ["invoices", t.invoices],
     ["patients", t.staffPatients],
     ["report", t.staffReport],
     ["settings", t.staffSettings],
@@ -387,6 +404,7 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
   const staffIcons: Record<(typeof staffTabs)[number][0], ReactNode> = {
     day: <CalendarDays />,
     reminders: <MessageCircle />,
+    invoices: <Receipt />,
     patients: <UsersRound />,
     report: <ChartColumn />,
     settings: <Settings />,
@@ -579,6 +597,8 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
             doctorLabel={t.doctor}
             areaLabel={t.areaLabel}
           />
+
+          
         ) : null}
         {screen === "loading" ? <Heading title={t.loading} /> : null}
         {screen === "offline" ? (
@@ -948,10 +968,18 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                           </p>
                         </div>
                         {item.due ? (
-                          <button type="button" onClick={() => void sendReminder(item).catch(report)} className={btn("primary", "md", "bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700")}>
-                            <Send className="size-4" />
-                            {t.sendWhatsApp}
-                          </button>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => void sendReminder(item, "whatsapp").catch(report)} className={btn("primary", "md", "bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700")}>
+                              <Send className="size-4" />
+                              {t.sendWhatsApp}
+                            </button>
+                            {spec.sms !== false ? (
+                              <button type="button" onClick={() => void sendReminder(item, "sms").catch(report)} className={btn("outline", "md")}>
+                                <MessageSquare className="size-4" />
+                                {t.sendSms}
+                              </button>
+                            ) : null}
+                          </div>
                         ) : (
                           <span className="rounded-full bg-black/5 px-3 py-1 text-xs font-bold text-black/50">{t.reminderLater}</span>
                         )}
@@ -960,6 +988,45 @@ export function BookingApp({ clinicId = "" }: { clinicId?: string }) {
                   </ul>
                 ) : (
                   <Empty>{t.noReminders}</Empty>
+                )}
+                <div className="border-t border-black/5 px-5 py-4">
+                  <p className="mb-3 font-bold">{t.messageLog}</p>
+                  {messages.length ? (
+                    <ul className="grid gap-2">
+                      {messages.map((item) => (
+                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="font-semibold">{item.name}</span>
+                          <span className="text-black/50">{item.channel === "sms" ? t.channelSms : t.channelWhatsApp}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-black/45">{t.messageLogEmpty}</p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {staffTab === "invoices" ? (
+              <div className={cn(panel, "no-print p-0")}>
+                <PanelHead icon={<Receipt />} title={t.invoices} hint={t.invoicesHint} />
+                {invoices.length ? (
+                  <ul className="divide-y divide-black/5">
+                    {invoices.map((invoice) => (
+                      <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                        <div>
+                          <p className="font-bold">{invoice.name}</p>
+                          <p className="text-sm text-black/55"><span className="font-latin">{invoice.number}</span> · {invoice.serviceName}</p>
+                        </div>
+                        <div className="text-end">
+                          <p className="font-bold text-brand">{invoice.amount}</p>
+                          <p className="text-xs text-black/50">{payText(invoice.pay)}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <Empty>{t.invoicesEmpty}</Empty>
                 )}
               </div>
             ) : null}

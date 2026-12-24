@@ -6,6 +6,8 @@ import {
   CalendarDays,
   ChartColumn,
   Clock,
+  CreditCard,
+  Receipt,
   Eye,
   EyeOff,
   LogIn,
@@ -29,6 +31,7 @@ import { DoctorApp } from "@/components/doctor-app";
 import { UsersPanel } from "@/components/admin-users";
 import { StatsPanel } from "@/components/admin-stats";
 import { ClinicInfoPanel, NewClinicPanel } from "@/components/admin-clinics";
+import { InvoicesPanel, PlanPanel } from "@/components/admin-billing";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dayLabel, formatSlot, keyOf, parseKey, upcomingDays, weekdayByIndex, weekdayName } from "@/lib/dates";
 import type { AdminStop, Appointment, ClinicBoard, DayView, Specialty, SpecialtyListItem } from "@/lib/types";
@@ -446,6 +449,7 @@ export function AdminApp() {
                   <h1 className="text-2xl font-bold">{spec.clinic.name}</h1>
                   <Badge variant="secondary">{spec.label}</Badge>
                   <Badge variant="outline">{isField ? <MapPin /> : <Stethoscope />}{isField ? t.kindField : t.kindFixed}</Badge>
+                  {spec.orgName ? <Badge variant="outline">{spec.orgName}</Badge> : null}
                 </div>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.adminHint}</p>
               </div>
@@ -457,7 +461,7 @@ export function AdminApp() {
                         <OptionSelect
                           value={clinicId}
                           onChange={switchClinic}
-                          options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.label} · ${clinic.area}` }))}
+                          options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.orgName ? `${clinic.orgName} · ` : ""}${clinic.label} · ${clinic.area}` }))}
                         />
                       </Field>
                     </div>
@@ -487,6 +491,8 @@ export function AdminApp() {
               <TabsList className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit">
                 <TabsTrigger value="overview" className="px-4"><ChartColumn />{t.overviewTab}</TabsTrigger>
                 <TabsTrigger value="clinic" className="px-4"><Building2 />{t.clinicTab}</TabsTrigger>
+                <TabsTrigger value="invoices" className="px-4"><Receipt />{t.invoicesTab}</TabsTrigger>
+                <TabsTrigger value="plan" className="px-4"><CreditCard />{t.planTab}</TabsTrigger>
                 <TabsTrigger value="doctors" className="px-4"><Stethoscope />{t.doctorsTitle}</TabsTrigger>
                 <TabsTrigger value="services" className="px-4"><Tag />{t.servicesTab}</TabsTrigger>
                 <TabsTrigger value="hours" className="px-4"><Clock />{t.hours}</TabsTrigger>
@@ -510,6 +516,14 @@ export function AdminApp() {
                   onDeleted={clinicDeleted}
                   onError={fail}
                 />
+              </TabsContent>
+
+              <TabsContent value="invoices">
+                <InvoicesPanel clinicId={spec.id} onError={fail} />
+              </TabsContent>
+
+              <TabsContent value="plan">
+                <PlanPanel clinicId={spec.id} canChange={user.role === "owner"} onError={fail} />
               </TabsContent>
 
               <TabsContent value="doctors">

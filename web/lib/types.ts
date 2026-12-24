@@ -15,6 +15,10 @@ export type SpecialtyListItem = {
   area: string;
   serviceCount: number;
   photo?: string;
+  orgId?: string;
+  orgName?: string;
+  plan?: string;
+  sms?: boolean;
 };
 
 export type ClinicServiceForm = {
@@ -62,6 +66,10 @@ export type Specialty = {
   closedWeekday: number;
   slots: string[];
   photo?: string;
+  orgId?: string;
+  orgName?: string;
+  plan?: string;
+  sms?: boolean;
   doctors: Doctor[];
   stops: FieldStop[];
   services: Service[];
@@ -136,6 +144,41 @@ export type ClinicStats = {
   services: { id: string; name: string; count: number }[];
   doctors: { id: string; name: string; count: number }[];
   bookings: (Appointment & { date: string; doctorName: string })[];
+};
+
+export type Invoice = {
+  id: string;
+  number: string;
+  name: string;
+  phone: string;
+  serviceName: string;
+  amount: string;
+  pay: "due" | "deposit" | "paid";
+  dateKey: string;
+  time: string;
+  createdAt: string;
+};
+
+export type MessageLog = {
+  id: string;
+  name: string;
+  phone: string;
+  channel: "whatsapp" | "sms";
+  kind: string;
+  text: string;
+  sentAt: string;
+};
+
+export type BillingPlan = {
+  orgId: string;
+  orgName: string;
+  plan: string;
+  planName: string;
+  planSince: string;
+  sms: boolean;
+  limits: { clinics: number; doctors: number; bookings: number };
+  usage: { clinics: number; bookings: number };
+  plans: { id: string; name: string; clinics: number; doctors: number; bookings: number; sms: boolean }[];
 };
 
 export type ReplyBooking = {

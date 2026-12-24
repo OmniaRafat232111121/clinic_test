@@ -4,8 +4,13 @@ import {
   clinicBoard,
   clinicDoctors,
   clinicForm,
+  clinicBilling,
+  clinicInvoices,
+  clinicMessages,
   clinicStats,
   createClinic,
+  listOrgs,
+  setOrgPlan,
   removeClinic,
   updateClinic,
   doctorDay,
@@ -33,6 +38,7 @@ import {
   setBookingStatus,
 } from "./catalog.js";
 import {
+  closeDb,
   countUsers,
   createUser,
   deleteUser,
@@ -46,25 +52,117 @@ import {
 } from "./store.js";
 
 const app = express();
-const port = 4000;
+const isProd = process.env.NODE_ENV === "production";
+const port = Number(process.env.PORT) || 4000;
+const host = process.env.HOST || "127.0.0.1";
 const STAFF = ["owner", "manager"];
+const MIN_PASSWORD_LENGTH = 8;
 
-if (!countUsers()) {
-  createUser({ username: "owner", name: "Owner", role: "owner", password: "owner1234" });
-  for (const user of staffSeed()) createUser({ ...user, password: "1234" });
+app.disable("x-powered-by");
+if (process.env.TRUST_PROXY === "1" || process.env.TRUST_PROXY === "true") {
+  app.set("trust proxy", 1);
 }
 
+const defaultDevOrigins = [
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+];
+const allowedOrigins = new Set(
+  process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(",").map((item) => item.trim()).filter(Boolean)
+    : (isProd ? [] : defaultDevOrigins),
+);
+
+function seedInitialUsers() {
+  if (countUsers()) return;
+  const ownerPassword = process.env.SEED_OWNER_PASSWORD || (isProd ? "" : "owner1234");
+  if (!ownerPassword || (isProd && ownerPassword.length < MIN_PASSWORD_LENGTH)) {
+    throw new Error(`No users exist yet. Set SEED_OWNER_PASSWORD (at least ${MIN_PASSWORD_LENGTH} characters) to initialize the owner account.`);
+  }
+  const ownerUsername = (process.env.SEED_OWNER_USERNAME || "owner").trim();
+  createUser({ username: ownerUsername, name: "Owner", role: "owner", password: ownerPassword });
+  if (!process.env.SEED_OWNER_PASSWORD && !isProd) {
+    console.warn("WARNING: Seeded default development owner account. Set SEED_OWNER_PASSWORD before deploying.");
+  }
+  const seedStaff = process.env.SEED_DEMO_STAFF === "true" || (!isProd && process.env.SEED_DEMO_STAFF !== "false");
+  if (seedStaff) {
+    const staffPassword = process.env.SEED_STAFF_PASSWORD || (isProd ? "" : "1234");
+    if (!staffPassword || (isProd && staffPassword.length < MIN_PASSWORD_LENGTH)) {
+      throw new Error(`SEED_DEMO_STAFF=true requires SEED_STAFF_PASSWORD (at least ${MIN_PASSWORD_LENGTH} characters).`);
+    }
+    for (const user of staffSeed()) createUser({ ...user, password: staffPassword });
+  }
+}
+
+seedInitialUsers();
+
+function createRateLimiter({ windowMs, max, keyFn }) {
+  const hits = new Map();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits) {
+      if (entry.resetAt <= now) hits.delete(key);
+    }
+  }, windowMs);
+  timer.unref();
+  return (req, res, next) => {
+    const key = keyFn(req);
+    const now = Date.now();
+    let entry = hits.get(key);
+    if (!entry || entry.resetAt <= now) {
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(key, entry);
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+      res.status(429).json({ code: "rate_limited" });
+      return;
+    }
+    next();
+  };
+}
+
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  keyFn: (req) => req.ip || "unknown",
+});
+
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyFn: (req) => `${req.ip || "unknown"}:${String(req.body?.username || "").trim().toLowerCase()}`,
+});
+
+const publicWriteLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  keyFn: (req) => req.ip || "unknown",
+});
+
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
   if (req.method === "OPTIONS") {
-    res.sendStatus(204);
+    res.sendStatus(origin && allowedOrigins.has(origin) ? 204 : 403);
     return;
   }
   next();
 });
-app.use(express.json());
+app.use(express.json({ limit: "256kb" }));
+app.use("/api", apiLimiter);
 app.use((req, _res, next) => {
   const header = String(req.headers.authorization || "");
   req.token = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -107,7 +205,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/auth/login", (req, res) => {
+app.post("/api/auth/login", loginLimiter, (req, res) => {
   const session = login(req.body?.username, req.body?.password);
   if (!session) {
     res.status(401).json({ code: "bad_login" });
@@ -194,8 +292,8 @@ app.get("/api/specialties/:id/reminders", staffRoute((req, res, spec) => {
 }));
 
 app.post("/api/specialties/:id/bookings/:bookingId/reminder", staffRoute((req, res, spec) => {
-  const result = markReminder(spec, req.params.bookingId, req.body?.kind);
-  res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
+  const result = markReminder(spec, req.params.bookingId, req.body?.kind, req.body?.channel, req.body?.text, language(req.body?.lang || req.query.lang));
+  res.status(result.status).json(result.status === 200 ? { ok: true, message: result.message } : { code: result.code });
 }));
 
 app.get("/api/specialties/:id/bookings/:bookingId", (req, res) => {
@@ -209,7 +307,7 @@ app.get("/api/specialties/:id/bookings/:bookingId", (req, res) => {
   res.json(booking);
 });
 
-app.post("/api/specialties/:id/bookings/:bookingId/reply", (req, res) => {
+app.post("/api/specialties/:id/bookings/:bookingId/reply", publicWriteLimiter, (req, res) => {
   const spec = specOr404(req, res);
   if (!spec) return;
   const lang = language(req.body?.lang || req.query.lang);
@@ -234,7 +332,7 @@ app.post("/api/specialties/:id/blocks", staffRoute((req, res, spec) => {
   res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
 }));
 
-app.post("/api/specialties/:id/bookings", (req, res) => {
+app.post("/api/specialties/:id/bookings", publicWriteLimiter, (req, res) => {
   const spec = specOr404(req, res);
   if (!spec) return;
   const lang = language(req.body?.lang || req.query.lang);
@@ -281,7 +379,7 @@ app.post("/api/specialties/:id/bookings/:bookingId", staffRoute((req, res, spec)
   res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
 }));
 
-app.post("/api/specialties/:id/waitlist", (req, res) => {
+app.post("/api/specialties/:id/waitlist", publicWriteLimiter, (req, res) => {
   const spec = specOr404(req, res);
   if (!spec) return;
   const result = joinWaitlist(spec, req.body || {});
@@ -298,9 +396,46 @@ app.post("/api/specialties/:id/patients", staffRoute((req, res, spec) => {
 }));
 
 app.post("/api/specialties/:id/bookings/:bookingId/pay", staffRoute((req, res, spec) => {
-  const result = setPay(spec, req.params.bookingId, req.body?.pay);
-  res.status(result.status).json(result.status === 200 ? { ok: true } : { code: result.code });
+  const result = setPay(spec, req.params.bookingId, req.body?.pay, language(req.body?.lang || req.query.lang));
+  res.status(result.status).json(result.status === 200 ? { ok: true, invoice: result.invoice } : { code: result.code });
 }));
+
+app.get("/api/specialties/:id/invoices", staffRoute((_req, res, spec) => {
+  res.json({ invoices: clinicInvoices(spec.id) });
+}));
+
+app.get("/api/specialties/:id/messages", staffRoute((_req, res, spec) => {
+  res.json({ messages: clinicMessages(spec.id) });
+}));
+
+app.get("/api/specialties/:id/billing", staffRoute((req, res, spec) => {
+  res.json(clinicBilling(spec, language(req.query.lang)));
+}));
+
+app.get("/api/orgs", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ code: "login_required" });
+    return;
+  }
+  if (req.user.role !== "owner") {
+    res.status(403).json({ code: "forbidden" });
+    return;
+  }
+  res.json({ orgs: listOrgs(language(req.query.lang)) });
+});
+
+app.post("/api/orgs/:id/plan", (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ code: "login_required" });
+    return;
+  }
+  if (req.user.role !== "owner") {
+    res.status(403).json({ code: "forbidden" });
+    return;
+  }
+  const result = setOrgPlan(req.params.id, String(req.body?.plan || ""));
+  res.status(result.status).json(result.status === 200 ? clinicBilling({ orgId: result.org.id }, language(req.body?.lang)) : { code: result.code });
+});
 
 app.post("/api/clinics", (req, res) => {
   if (!req.user) {
@@ -312,7 +447,7 @@ app.post("/api/clinics", (req, res) => {
     return;
   }
   const password = String(req.body?.managerPassword || "");
-  if (password.length < 4) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     res.status(400).json({ code: "weak_password" });
     return;
   }
@@ -363,7 +498,7 @@ app.post("/api/specialties/:id/users", staffRoute((req, res, spec) => {
     res.status(400).json({ code: "bad_user" });
     return;
   }
-  if (password.length < 4) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     res.status(400).json({ code: "weak_password" });
     return;
   }
@@ -403,7 +538,7 @@ function userRoute(handler) {
 
 app.post("/api/users/:userId/password", userRoute((req, res, target) => {
   const password = String(req.body?.password || "");
-  if (password.length < 4) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     res.status(400).json({ code: "weak_password" });
     return;
   }
@@ -420,6 +555,31 @@ app.delete("/api/users/:userId", userRoute((req, res, target) => {
   res.json({ ok: true });
 }));
 
-app.listen(port, () => {
-  console.log(`clinic api http://127.0.0.1:${port}`);
+app.use((err, _req, res, _next) => {
+  if (err?.type === "entity.parse.failed") {
+    res.status(400).json({ code: "bad_json" });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ code: "server_error" });
 });
+
+const server = app.listen(port, host, () => {
+  console.log(`clinic api http://${host}:${port} (${isProd ? "production" : "development"})`);
+});
+
+function shutdown(signal) {
+  console.log(`Received ${signal}, shutting down gracefully...`);
+  server.close(() => {
+    try {
+      closeDb();
+    } catch (error) {
+      console.error("Failed to close DB:", error);
+    }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
